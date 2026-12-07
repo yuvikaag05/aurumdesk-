@@ -12,6 +12,11 @@ sudo usermod -aG docker "$USER"
 sudo mkdir -p /usr/local/lib/docker/cli-plugins
 sudo curl -fsSL "https://github.com/docker/compose/releases/latest/download/docker-compose-linux-$(uname -m)" -o /usr/local/lib/docker/cli-plugins/docker-compose
 sudo chmod +x /usr/local/lib/docker/cli-plugins/docker-compose
+# Recent compose needs a newer buildx than the one Amazon Linux ships
+BX=$(curl -fsSL -o /dev/null -w '%{url_effective}' https://github.com/docker/buildx/releases/latest | sed 's|.*/||')
+ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+sudo curl -fsSL "https://github.com/docker/buildx/releases/download/$BX/buildx-$BX.linux-$ARCH" -o /usr/local/lib/docker/cli-plugins/docker-buildx
+sudo chmod +x /usr/local/lib/docker/cli-plugins/docker-buildx
 
 # 2 GB swap so small instances do not run out of memory while building
 if [ ! -f /swapfile ]; then

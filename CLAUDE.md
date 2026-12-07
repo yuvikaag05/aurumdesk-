@@ -76,3 +76,7 @@ Cheapest AWS free-plan route (one EC2 server running `docker-compose.yml` with C
 
 - Local secrets live in `.env` (gitignored). They used to be hard-coded in `start.ps1` and should still be rotated. Never copy `.env` values elsewhere or commit the file.
 - The directory is not a git repo at present (`.gitignore` exists for when it becomes one).
+
+## Server data
+
+`docs/AWS-DATA.md` covers the deployed database. `aws/reset-staff.js` and `aws/seed-demo.js` (dummy records, flagged `demo:true`) are piped into the app container with `node -`, so they need no rebuild.
