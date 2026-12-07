@@ -31,9 +31,9 @@ erDiagram
 
 | Table | Key | Main columns | Holds |
 |---|---|---|---|
-| `docs` | (`k`, `id`) | `j` JSON text, `u` change number, `owner`, `status` | All business records |
+| `docs` | (`k`, `id`) | `j` JSON text, `u` change number, `owner`, `status`, `branch`, `assignee` | All business records |
 | `customers` | `mobile` | `pin_hash`, `fails`, `locked_until`, `created` | Customer login |
-| `staff` | `id` (e.g. KYC-0142) | `name`, `role`, `pw_hash`, `active`, `fails`, `locked_until` | Staff login |
+| `staff` | `id` (e.g. KYC-0142) | `name`, `role`, `branch` (empty = all branches), `pw_hash`, `active`, `fails`, `locked_until` | Staff login |
 | `sessions` | `h` (token hash) | `kind`, `sub`, `role`, `exp` | Signed-in sessions |
 | `otps` | `target` | `h`, `exp`, `tries` | One-time codes, hashed |
 | `sms_verifs` | `target` | `sent_at`, `tries`, `status`, `sends`, `verified_at` | Twilio Verify status |
@@ -51,7 +51,7 @@ A deleted record stays as a row with `j = NULL` so that open browsers remove it 
 
 | `k` | `id` | Content |
 |---|---|---|
-| `aurum_apps` | application ID (AG + digits) | Loan application, see below. `owner` = mobile, `status` = current status |
+| `aurum_apps` | application ID (AG + digits) | Loan application, see below. `owner` = mobile, `status` = current status, `branch` = `c.branchId` and `assignee` = `assignedTo` (both filled by a database trigger) |
 | `aurum_cust` | mobile | Profile: name, masked ID numbers, list of application IDs |
 | `aurum_drafts` | mobile | Unfinished application form |
 | `aurum_roles` | `_` | Custom staff roles |
@@ -75,6 +75,7 @@ A deleted record stays as a row with `j = NULL` so that open browsers remove it 
 | `sanc` | loan manager | `amount`, `rate`, `tenure`, `fee`, `gst`, `net`, `by`, `at`, `accepted` (customer signature), `adminSig`, `offlineReq` |
 | `payout` | customer | Chosen disbursal account |
 | `disb` | admin | `mode`, `acct` (masked), `ref`, `receipt`, `vault`, `by`, `at` |
+| `assignedTo`, `assignedAt` | Head office admin (`/api/staff/assign`) | Staff ID of the KYC officer; cannot be set by saving the application |
 | `rejected`, `note` | staff or customer | Reason for rejection, or request for more documents |
 | `notifs[]`, `log[]` | all | Customer notices and the timeline shown on screen |
 

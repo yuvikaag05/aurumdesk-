@@ -52,6 +52,24 @@ async function tabsOf(role) {
   const x = Array.isArray(l) ? l.find(z => z.key === role) : null; return x && Array.isArray(x.tabs) ? x.tabs : [];
 }
 
+/* ---------- branch scope ----------
+   A staff member with a branch sees only that branch. A plain KYC officer sees only applications assigned to them.
+   A head-office admin (admin without a branch) sees everything and is the one who assigns KYC officers. */
+const BRANCH_ID = /^b\d{1,3}$/, OUTSIDE = 'This application is outside your branch or not assigned to you.';
+async function scopeOf(ses) {
+  const r = (await q('SELECT branch,role FROM staff WHERE id=$1', [ses.sub])).rows[0] || {}, role = r.role || ses.role, tabs = await tabsOf(role);
+  const branch = r.branch || null, central = role === 'admin' && !branch;
+  return { id: ses.sub, role, tabs, branch, central, assignedOnly: !central && role !== 'admin' && tabs.length === 1 && tabs[0] === 'kyc' };
+}
+const canSee = (sc, branch, assignee) => (!sc.branch || branch === sc.branch) && (!sc.assignedOnly || assignee === sc.id);
+const appVisible = (sc, a) => !!(a && a.c) && canSee(sc, a.c.branchId, a.assignedTo);
+/* a customer is visible when one of their applications is; a customer without any application yet may be set up by branch staff */
+async function custAllowed(sc, mob) {
+  if (!sc.branch && !sc.assignedOnly) return true;
+  const rows = (await q("SELECT branch,assignee FROM docs WHERE k='aurum_apps' AND owner=$1 AND j IS NOT NULL", [mob])).rows;
+  return rows.length ? rows.some(r => canSee(sc, r.branch, r.assignee)) : !sc.assignedOnly;
+}
+
 /* ---------- sessions ---------- */
 function cookieOf(req, n) { const m = (req.headers.cookie || '').split(/;\s*/).find(c => c.startsWith(n + '=')); return m ? decodeURIComponent(m.slice(n.length + 1)) : '' }
 const secure = req => PROD || req.headers['x-forwarded-proto'] === 'https';
@@ -148,8 +166,9 @@ async function otpVerify(b) {
 }
 
 /* ---------- docs store ---------- */
-const upsert = (k, id, j, owner, status) => q("INSERT INTO docs(k,id,j,u,owner,status) VALUES($1,$2,$3,nextval('docs_clock'),$4,$5) ON CONFLICT(k,id) DO UPDATE SET j=EXCLUDED.j,u=EXCLUDED.u,owner=EXCLUDED.owner,status=EXCLUDED.status RETURNING u::float8 AS u", [k, id, j, owner || null, status || null]);
-async function refreshStaffDoc() { const r = await q('SELECT id,name,role,active FROM staff ORDER BY created,id'); await upsert('aurum_staff', '_', JSON.stringify(r.rows), null, null) }
+const upsert = async (k, id, j, owner, status) => { const r = await upsertRow(k, id, j, owner, status); if (k === 'aurum_apps' && owner) await q("UPDATE docs SET u=nextval('docs_clock') WHERE k='aurum_cust' AND id=$1 AND j IS NOT NULL RETURNING 1", [owner]); return r };
+const upsertRow = (k, id, j, owner, status) => q("INSERT INTO docs(k,id,j,u,owner,status) VALUES($1,$2,$3,nextval('docs_clock'),$4,$5) ON CONFLICT(k,id) DO UPDATE SET j=EXCLUDED.j,u=EXCLUDED.u,owner=EXCLUDED.owner,status=EXCLUDED.status RETURNING u::float8 AS u", [k, id, j, owner || null, status || null]);
+async function refreshStaffDoc() { const r = await q('SELECT id,name,role,active,branch FROM staff ORDER BY created,id'); await upsert('aurum_staff', '_', JSON.stringify(r.rows), null, null) }
 
 const pinOk = p => /^\d{4}$/.test(String(p || '')) && !/^(\d)\1{3}$/.test(p) && !['1234', '4321', '0123', '3210', '1212', '2580'].includes(p);
 const pwOk = p => typeof p === 'string' && p.length >= 8 && p.length <= 100;
@@ -203,6 +222,19 @@ function appPolicy(ses, old, nw, tabs) {
   for (const f of ['c', 'docs', 'payout', 'kyc', 'apprDraft', 'appr', 'sanc', 'vfy', 'disb', 'rejected', 'note', 'hold']) if (chg(f) && !fields.has(f) && !(f === 'c' && counter)) return 'your role cannot change ' + f;
   const reopen = T.has('appr') && ['appraised', 'appr_review'].includes(old.status) && nw.status === 'kyc_verified' && !old.sanc && !nw.appr; /* the appraiser corrects an appraisal before sanction */
   if (chg('status') && !allowedStatus.has(nw.status) && !reopen) return 'your role cannot set status ' + nw.status;
+  return null;
+}
+
+/* branch and assignment rules, applied to every saved application on top of the field rules above */
+function branchPolicy(sc, old, nw) {
+  const b = nw.c && nw.c.branchId;
+  if (!old && !BRANCH_ID.test(b || '')) return 'choose a branch';
+  if (old && old.c.branchId !== b && !BRANCH_ID.test(b || '')) return 'choose a branch';
+  if (!sc) return null;                                   /* customers are limited to their own application */
+  if (old && !appVisible(sc, old)) return OUTSIDE;
+  if (sc.branch && b !== sc.branch) return 'you can only work on your own branch';
+  if (old && ['submitted', 'docs_requested'].includes(old.status) && !sc.central && sc.role !== 'admin' && sc.tabs.includes('kyc') &&
+      (!same(old.kyc, nw.kyc) || ['kyc_verified', 'docs_requested'].includes(nw.status) && old.status !== nw.status) && old.assignedTo !== sc.id) return OUTSIDE;
   return null;
 }
 
@@ -465,6 +497,7 @@ async function handle(req, res) {
     if (!ses || ses.kind !== 'staff' || !(await tabsOf(ses.role)).includes('kyc')) return send(res, 403, { ok: false, error: 'Not allowed.' });
     const row = (await q("SELECT j FROM docs WHERE k='aurum_apps' AND id=$1", [String(b.id || '')])).rows[0], ap = row && row.j && J(row.j);
     if (!ap || !ap.c) return send(res, 404, { ok: false, error: 'Application not found.' });
+    if (!appVisible(await scopeOf(ses), ap)) return send(res, 403, { ok: false, error: OUTSIDE });
     const d = ap.docs || {};
     if (b.run) { if (limited('achk:' + ses.sub, 60, 36e5)) return send(res, 429, { ok: false, error: 'Too many checks. Try again later.' }); const r = await runChecks(ap.c.mobile, ap.c.name, ap.c.dob, d.ids, d.photo); await audit(ses.sub, 'id.check_by_staff', ap.id, ip, r.passed ? 'passed' : 'failed'); return send(res, 200, { ok: true, result: r }) }
     const c = (await q('SELECT result FROM id_checks WHERE mobile=$1 AND h=$2', [ap.c.mobile, checkHash(ap.c.name, ap.c.dob, d.ids, d.photo)])).rows[0];
@@ -558,6 +591,7 @@ async function handle(req, res) {
     if (limited('letter:' + ses.sub, 40, 36e5)) return send(res, 429, { ok: false, error: 'Too many emails. Please try again later.' });
     const id = String(b.id || ''), read = async () => { const r = (await q("SELECT j FROM docs WHERE k='aurum_apps' AND id=$1", [id])).rows[0]; return r && r.j ? J(r.j) : null }, a = await read();
     if (!a || !a.sanc) return send(res, 400, { ok: false, error: 'This application has no sanction letter yet.' });
+    if (!appVisible(await scopeOf(ses), a)) return send(res, 403, { ok: false, error: OUTSIDE });
     const pdf = Buffer.from(String(b.pdf || ''), 'base64');
     if (pdf.length < 500 || pdf.length > 6e6 || pdf.subarray(0, 5).toString() !== '%PDF-') return send(res, 400, { ok: false, error: 'The letter could not be read as a PDF.' });
     const to = String(a.c.email || '').trim().toLowerCase(), mob = a.c.mobile;
@@ -607,31 +641,52 @@ async function handle(req, res) {
     if (!good) { if (r) { await q("UPDATE staff SET fails=fails+1, locked_until=CASE WHEN fails+1>=5 THEN now()+interval '15 minutes' ELSE locked_until END WHERE id=$1 RETURNING 1", [id]); await q('UPDATE staff SET fails=0 WHERE id=$1 AND fails>=5 RETURNING 1', [id]) } await audit(id, 'staff.login_failed', id, ip); return send(res, 401, { ok: false, error: 'Incorrect employee ID or password.' }) }
     if (!r.active) return send(res, 403, { ok: false, error: 'This account is disabled. Contact your branch admin.' });
     await q('UPDATE staff SET fails=0,locked_until=NULL WHERE id=$1 RETURNING 1', [id]); await startSession(req, res, 'staff', id, r.role, H8); await audit(id, 'staff.login', id, ip);
-    return send(res, 200, { ok: true, user: { id: r.id, name: r.name, role: r.role } });
+    return send(res, 200, { ok: true, user: { id: r.id, name: r.name, role: r.role, branch: (await scopeOf({ sub: r.id, role: r.role })).branch } });
   }
   if (p.startsWith('/api/staff')) {
     if (!ses || ses.kind !== 'staff') return send(res, 401, { ok: false, error: 'Sign in first.' });
-    const tabs = await tabsOf(ses.role);
+    const tabs = await tabsOf(ses.role), sc = await scopeOf(ses);
+    if (p === '/api/staff/assign' && M === 'POST') {
+      if (!sc.central) return send(res, 403, { ok: false, error: 'Only head office can assign applications.' });
+      const id = String(b.id || ''), officer = String(b.officer || '').toUpperCase();
+      const row = (await q("SELECT j FROM docs WHERE k='aurum_apps' AND id=$1", [id])).rows[0], a = row && row.j && J(row.j);
+      if (!a || !a.c) return send(res, 404, { ok: false, error: 'Application not found.' });
+      if (!['submitted', 'docs_requested'].includes(a.status)) return send(res, 400, { ok: false, error: 'Only applications waiting for KYC can be assigned.' });
+      let who = null;
+      if (officer) {
+        who = (await q('SELECT id,name,role,active,branch FROM staff WHERE id=$1', [officer])).rows[0];
+        if (!who || !who.active || who.role === 'admin' || !(await tabsOf(who.role)).includes('kyc')) return send(res, 400, { ok: false, error: 'Choose an active KYC officer.' });
+        if (who.branch && who.branch !== a.c.branchId) return send(res, 400, { ok: false, error: 'That officer belongs to another branch.' });
+        a.assignedTo = who.id; a.assignedAt = Date.now();
+      } else { delete a.assignedTo; delete a.assignedAt }
+      (a.log = a.log || []).unshift({ t: Date.now(), who: sc.id, txt: who ? 'Assigned for KYC to ' + who.name + ' (' + who.id + ')' : 'KYC assignment removed' });
+      await upsert('aurum_apps', id, JSON.stringify(a), a.c.mobile, a.status); await audit(ses.sub, 'app.assign', id, ip, officer || 'none');
+      return send(res, 200, { ok: true });
+    }
     if (p === '/api/staff' && M === 'POST') {
       if (!tabs.includes('staff')) return send(res, 403, { ok: false, error: 'Not allowed.' });
       const name = String(b.name || '').trim(), role = String(b.role || ''), pw = b.password;
       if (!/^[A-Za-z][A-Za-z .'-]{2,59}$/.test(name)) return send(res, 400, { ok: false, error: 'Enter the staff member\'s full name (letters only).' });
       if (!pwOk(pw)) return send(res, 400, { ok: false, error: 'Password must be at least 8 characters.' });
       if (!(await tabsOf(role)).length) return send(res, 400, { ok: false, error: 'Choose a valid role.' });
+      /* a branch admin can only add people to their own branch */
+      const branch = sc.branch || String(b.branch || '') || null;
+      if (branch && !BRANCH_ID.test(branch)) return send(res, 400, { ok: false, error: 'Choose a valid branch.' });
       const pre = { kyc: 'KYC', lm: 'APR', admin: 'ADM' }[role] || 'STF'; let id = '';
-      for (let i = 0; i < 20; i++) { id = pre + '-' + String(Math.floor(1000 + Math.random() * 8999)); const r = await q('INSERT INTO staff(id,name,role,pw_hash) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING id', [id, name, role, await hashPw(pw)]); if (r.rows.length) break; id = '' }
+      for (let i = 0; i < 20; i++) { id = pre + '-' + String(Math.floor(1000 + Math.random() * 8999)); const r = await q('INSERT INTO staff(id,name,role,pw_hash,branch) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id', [id, name, role, await hashPw(pw), branch]); if (r.rows.length) break; id = '' }
       if (!id) return send(res, 500, { ok: false, error: 'Try again.' });
       await refreshStaffDoc(); await audit(ses.sub, 'staff.create', id, ip, role); return send(res, 200, { ok: true, id });
     }
     const m = p.match(/^\/api\/staff\/([A-Z]{3}-\d{4})$/);
     if (m && M === 'PATCH') {
       if (!tabs.includes('staff')) return send(res, 403, { ok: false, error: 'Not allowed.' });
+      if (sc.branch) { const t = (await q('SELECT branch,role FROM staff WHERE id=$1', [m[1]])).rows[0]; if (!t || t.branch !== sc.branch) return send(res, 403, { ok: false, error: 'That account is not in your branch.' }) }
       if (typeof b.active === 'boolean') { if (m[1] === ses.sub && !b.active) return send(res, 400, { ok: false, error: 'You cannot disable your own account.' }); await q('UPDATE staff SET active=$2 WHERE id=$1 RETURNING 1', [m[1], b.active]); if (!b.active) await q("DELETE FROM sessions WHERE kind='staff' AND sub=$1 RETURNING 1", [m[1]]) }
       if (b.password !== undefined) { if (!pwOk(b.password)) return send(res, 400, { ok: false, error: 'Password must be at least 8 characters.' }); await q('UPDATE staff SET pw_hash=$2,fails=0,locked_until=NULL WHERE id=$1 RETURNING 1', [m[1], await hashPw(b.password)]); await q("DELETE FROM sessions WHERE kind='staff' AND sub=$1 AND h<>$2 RETURNING 1", [m[1], sha(cookieOf(req, 'aurum_sid'))]) }
       await refreshStaffDoc(); await audit(ses.sub, 'staff.update', m[1], ip, b.active !== undefined ? 'active=' + b.active : 'password'); return send(res, 200, { ok: true });
     }
     if (p === '/api/staff/ltv' && M === 'POST') {
-      if (ses.role !== 'admin') return send(res, 403, { ok: false, error: 'Only a Branch Admin can change the lending percentages.' });
+      if (!sc.central) return send(res, 403, { ok: false, error: 'Only a head office admin can change the lending percentages.' });
       if (!ltvOk(b.ltv)) return send(res, 400, { ok: false, error: 'Each percentage must be a whole number from ' + LTV_MIN + ' up to ' + LTV_MAX.join(', ') + ', and must not rise as the loan gets larger.' });
       const was = await getLtv(); await upsert('aurum_ltv', '_', JSON.stringify(b.ltv)); await audit(ses.sub, 'ltv.update', '_', ip, was.join('/') + ' -> ' + b.ltv.join('/'));
       return send(res, 200, { ok: true, ltv: b.ltv });
@@ -639,6 +694,7 @@ async function handle(req, res) {
     if (p === '/api/staff/customer' && M === 'POST') {
       if (!tabs.includes('cust')) return send(res, 403, { ok: false, error: 'Not allowed.' });
       const mob = String(b.mobile || ''); if (!/^[6-9]\d{9}$/.test(mob) || !pinOk(b.pin)) return send(res, 400, { ok: false, error: 'Enter a valid mobile number and a 4-digit PIN that is not easy to guess.' });
+      if (!(await custAllowed(sc, mob))) return send(res, 403, { ok: false, error: 'That customer belongs to another branch.' });
       await q('INSERT INTO customers(mobile,pin_hash) VALUES($1,$2) ON CONFLICT(mobile) DO UPDATE SET pin_hash=EXCLUDED.pin_hash,fails=0,locked_until=NULL RETURNING 1', [mob, await hashPw(b.pin)]);
       await q("DELETE FROM sessions WHERE kind='customer' AND sub=$1 RETURNING 1", [mob]); await audit(ses.sub, 'customer.pin_set', mob, ip); return send(res, 200, { ok: true });
     }
@@ -659,11 +715,17 @@ async function handle(req, res) {
     const since = Math.max(0, (+u.searchParams.get('since') || 0)), tomb = since ? '' : ' AND j IS NOT NULL';
     let rows;
     if (ses.kind === 'staff') {
-      const tabs = await tabsOf(ses.role);
-      rows = (await q("SELECT k,id,j,u::float8 AS u FROM docs WHERE u>$1" + tomb + " AND k IN ('aurum_cust','aurum_apps','aurum_roles','aurum_staff') ORDER BY u", [since])).rows;
+      const sc = await scopeOf(ses);
+      rows = (await q("SELECT k,id,j,u::float8 AS u,branch,assignee FROM docs WHERE u>$1" + tomb + " AND k IN ('aurum_cust','aurum_apps','aurum_roles','aurum_staff') ORDER BY u", [since])).rows;
+      if (sc.branch || sc.assignedOnly) {
+        const mine = new Set((await q("SELECT owner,branch,assignee FROM docs WHERE k='aurum_apps' AND j IS NOT NULL")).rows.filter(r => canSee(sc, r.branch, r.assignee)).map(r => r.owner));
+        rows = rows.map(r => {
+          const seen = r.j === null || (r.k === 'aurum_apps' ? canSee(sc, r.branch, r.assignee) : r.k === 'aurum_cust' ? mine.has(r.id) : true);
+          return seen ? r : since ? { k: r.k, id: r.id, j: null, u: r.u } : null;
+        }).filter(Boolean);
+      }
       const mm = (await q("SELECT max(u)::float8 AS u FROM docs WHERE k='aurum_msgs'")).rows[0];
-      if (mm && mm.u > since) { const all = (await q("SELECT j FROM docs WHERE k='aurum_msgs' AND j IS NOT NULL ORDER BY u DESC LIMIT 500")).rows.map(r => J(r.j)); rows.push({ k: 'aurum_msgs', id: '_', j: JSON.stringify(all), u: mm.u }) }
-      void tabs;
+      if (!sc.branch && !sc.assignedOnly && mm && mm.u > since) { const all = (await q("SELECT j FROM docs WHERE k='aurum_msgs' AND j IS NOT NULL ORDER BY u DESC LIMIT 500")).rows.map(r => J(r.j)); rows.push({ k: 'aurum_msgs', id: '_', j: JSON.stringify(all), u: mm.u }) }
     } else if (ses.kind === 'customer') {
       rows = (await q("SELECT k,id,j,u::float8 AS u FROM docs WHERE u>$1" + tomb + " AND ((k='aurum_cust' AND id=$2) OR (k='aurum_apps' AND owner=$2) OR (k='aurum_drafts' AND id=$2)) ORDER BY u", [since, ses.sub])).rows;
     } else {
@@ -676,12 +738,14 @@ async function handle(req, res) {
   if (m && M === 'POST') {
     const k = m[1]; if (!ses) return send(res, 401, { ok: false, error: 'Sign in first.' }); if (!WRITE_KEYS.has(k)) return send(res, 403, { ok: false, error: 'Not allowed.' });
     const tabs = ses.kind === 'staff' ? await tabsOf(ses.role) : [], deny = (c, e, id) => send(res, c, { ok: false, error: e, id });
+    const sc = ses.kind === 'staff' ? await scopeOf(ses) : null;
     for (const [id, v] of Object.entries(b.set || {})) {
-      if (k === 'aurum_roles') { if (!tabs.includes('staff') || id !== '_' || !Array.isArray(v)) return deny(403, 'Not allowed.', id); await upsert(k, id, JSON.stringify(v)); await audit(ses.sub, 'roles.update', id, ip); continue }
+      if (k === 'aurum_roles') { if (!tabs.includes('staff') || sc.branch || id !== '_' || !Array.isArray(v)) return deny(403, 'Not allowed.', id); await upsert(k, id, JSON.stringify(v)); await audit(ses.sub, 'roles.update', id, ip); continue }
       if (k === 'aurum_drafts') { if (!['customer', 'pre'].includes(ses.kind) || id !== ses.sub) return deny(403, 'Not allowed.', id); await upsert(k, id, JSON.stringify(v), id); continue }
       if (k === 'aurum_cust') {
         const own = ses.kind === 'customer' && id === ses.sub, staffOk = ses.kind === 'staff' && tabs.includes('cust');
         if (!(own || staffOk) || !v || v.mobile !== id) return deny(403, 'Not allowed.', id);
+        if (staffOk && !(await custAllowed(sc, id))) return deny(403, 'That customer belongs to another branch.', id);
         delete v.pinHash; const ids = (Array.isArray(v.ids) ? v.ids : []).map(normId).filter(Boolean);
         for (const n of ids) { if (/^X{4,}.{4}$/.test(n)) continue; /* already masked: registered when first sent in full */ const h = hmac('id|' + n), r = await q('INSERT INTO idreg(h,mobile) VALUES($1,$2) ON CONFLICT(h) DO UPDATE SET mobile=idreg.mobile RETURNING mobile', [h, id]); if (r.rows[0].mobile !== id) return deny(409, 'One of these ID numbers is already registered with another customer.', id) }
         v.ids = [...new Set(ids.map(mask))]; await upsert(k, id, JSON.stringify(v), id); continue;
@@ -689,14 +753,17 @@ async function handle(req, res) {
       if (k === 'aurum_apps') {
         if (!['customer', 'staff'].includes(ses.kind)) return deny(403, 'Not allowed.', id);
         const old = (await q("SELECT j FROM docs WHERE k='aurum_apps' AND id=$1", [id])).rows[0], oj = old && old.j ? J(old.j) : null;
-        const why = id !== (v && v.id) ? 'id mismatch' : appPolicy(ses, oj, v, tabs); if (why) { await audit(ses.sub, 'app.denied', id, ip, why); return deny(403, why, id) }
+        const why = id !== (v && v.id) ? 'id mismatch' : appPolicy(ses, oj, v, tabs) || branchPolicy(sc, oj, v); if (why) { await audit(ses.sub, 'app.denied', id, ip, why); return deny(403, why, id) }
         if (ID_CHECKS && ses.kind === 'customer' && !oj) { const d = v.docs || {}; if (!(await q('SELECT 1 FROM id_checks WHERE mobile=$1 AND h=$2 AND passed', [ses.sub, checkHash(v.c.name, v.c.dob, d.ids, d.photo)])).rows.length) { await audit(ses.sub, 'app.denied', id, ip, 'identity checks not passed'); return deny(403, 'These documents have not passed the identity checks.', id) } }
+        /* the assignment is set only by the assign endpoint, never by a saved copy of the record */
+        delete v.assignedTo; delete v.assignedAt;
+        if (oj && oj.assignedTo && oj.c.branchId === v.c.branchId) { v.assignedTo = oj.assignedTo; v.assignedAt = oj.assignedAt }
         const mail = await customerAction(oj, v);
         await upsert(k, id, JSON.stringify(v), v.c.mobile, v.status); await audit(ses.sub, 'app.write', id, ip, (oj ? oj.status : 'new') + '->' + v.status); if (mail) mail(); continue;
       }
     }
     for (const id of b.del || []) {
-      if (k === 'aurum_apps' && ses.kind === 'staff' && tabs.includes('staff')) { await upsert(k, String(id), null, null, null); await audit(ses.sub, 'app.delete', String(id), ip); continue }
+      if (k === 'aurum_apps' && ses.kind === 'staff' && tabs.includes('staff')) { const o = (await q("SELECT branch,assignee FROM docs WHERE k='aurum_apps' AND id=$1", [String(id)])).rows[0]; if (o && !canSee(sc, o.branch, o.assignee)) return deny(403, OUTSIDE, String(id)); await upsert(k, String(id), null, null, null); await audit(ses.sub, 'app.delete', String(id), ip); continue }
       if (k === 'aurum_drafts' && ['customer', 'pre'].includes(ses.kind) && String(id) === ses.sub) { await upsert(k, String(id), null, null, null); continue }
       return deny(403, 'Not allowed.', String(id));
     }

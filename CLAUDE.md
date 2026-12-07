@@ -25,6 +25,8 @@ Three files do nearly everything: `server.js` (~465 lines, dense, no framework, 
 - Staff: permissions are derived from the roles/tabs they hold (`kyc`, `appr`, `sanc`, `disb`, `staff`, `cust`); admin gets everything. Denials are audited.
 - When adding a field or a status to the loan record, update `appPolicy` and the matching checks in `test/security-test.js`, or the field becomes uneditable or, worse, freely editable.
 
+**Branch scope and KYC assignment.** `staff.branch` empty means all branches; an `admin` without a branch is head office (the only one who sees the all-branches KYC dashboard and assigns officers), and a role whose only tab is `kyc` sees just the applications assigned to it. `scopeOf`/`appVisible`/`branchPolicy` in `server.js` enforce this in sync, writes, deletes, customer changes, `/api/appcheck` and `/api/app/letter`; any new staff endpoint that touches an application must check it too. `assignedTo` is set only by `POST /api/staff/assign`. The trigger `docs_scope` fills `docs.branch`/`assignee`. The page mirrors the rules in `myTabs`, but only the server is trusted.
+
 **Auth model.** Customers log in with mobile OTP plus a 4-digit PIN (`customers` table); staff log in with an ID such as `KYC-0142` and a password (`staff` table). Both use scrypt hashes, a lockout after 5 failed tries, and server-side sessions in the `sessions` table (HttpOnly cookie, the token stored hashed). Mutating requests are rejected if `Origin` host differs from `Host`. An in-memory rate limiter `limited(key, max, windowMs)` guards the API. A browser can hold only one session (customer or staff) at a time.
 
 **OTP and notification providers are env-switched.**
@@ -77,7 +79,7 @@ Cheapest AWS free-plan route (one EC2 server running `docker-compose.yml` with C
 ## Gotchas
 
 - Local secrets live in `.env` (gitignored). They used to be hard-coded in `start.ps1` and should still be rotated. Never copy `.env` values elsewhere or commit the file.
-- The directory is not a git repo at present (`.gitignore` exists for when it becomes one).
+- The project is a git repository with a private GitHub remote; the server updates with `git pull`.
 
 ## Server data
 

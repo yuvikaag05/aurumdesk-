@@ -51,3 +51,22 @@ CREATE TABLE IF NOT EXISTS email_verified(
 CREATE TABLE IF NOT EXISTS sms_verifs(
   target text PRIMARY KEY, sent_at bigint NOT NULL, tries int NOT NULL DEFAULT 0,
   status text NOT NULL DEFAULT 'pending', sends int NOT NULL DEFAULT 1, verified_at bigint);
+
+-- Branch-wise access: staff belong to a branch (empty = head office / all branches), and each application row
+-- carries its branch and assigned KYC officer. The trigger fills them whoever writes the record.
+ALTER TABLE staff ADD COLUMN IF NOT EXISTS branch text;
+ALTER TABLE docs ADD COLUMN IF NOT EXISTS branch text;
+ALTER TABLE docs ADD COLUMN IF NOT EXISTS assignee text;
+CREATE OR REPLACE FUNCTION docs_scope() RETURNS trigger LANGUAGE plpgsql AS $fn$
+BEGIN
+  IF NEW.k = 'aurum_apps' AND NEW.j IS NOT NULL THEN
+    NEW.branch := NEW.j::jsonb -> 'c' ->> 'branchId';
+    NEW.assignee := NEW.j::jsonb ->> 'assignedTo';
+  END IF;
+  RETURN NEW;
+END $fn$;
+DROP TRIGGER IF EXISTS docs_scope ON docs;
+CREATE TRIGGER docs_scope BEFORE INSERT OR UPDATE ON docs FOR EACH ROW EXECUTE FUNCTION docs_scope();
+UPDATE docs SET branch = j::jsonb -> 'c' ->> 'branchId' WHERE k = 'aurum_apps' AND j IS NOT NULL AND branch IS NULL;
+CREATE INDEX IF NOT EXISTS docs_branch ON docs(k,branch);
+CREATE INDEX IF NOT EXISTS docs_assignee ON docs(k,assignee);

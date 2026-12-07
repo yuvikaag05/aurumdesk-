@@ -21,11 +21,23 @@ Do not edit rows by hand; use the staff portal, so the audit trail stays complet
 ## Staff cannot sign in
 
 ```
-docker compose exec -T app node - team < aws/reset-staff.js        # ADM-0001, KYC-0142, APR-0217
+docker compose exec -T app node - new < aws/reset-staff.js          # creates only the missing standard accounts
+docker compose exec -T app node - team < aws/reset-staff.js         # new passwords for all standard accounts
 docker compose exec -T app node - ADM-0001 < aws/reset-staff.js    # just one account
 ```
 
-Creates the account if it is one of those three, sets a new random password (shown once), unlocks it and records the reset in the audit trail. `ADMIN_PASSWORD` in `.env.production` is only used the very first time the app starts; changing it later does nothing.
+Creates a standard account if it is missing, sets a new random password (shown once), unlocks it and records the reset in the audit trail. `ADMIN_PASSWORD` in `.env.production` is only used the very first time the app starts; changing it later does nothing.
+
+### Standard accounts
+
+| ID | Role | Sees |
+|---|---|---|
+| ADM-0001 | Head Office Admin | every branch; assigns KYC officers |
+| KYC-0142 | KYC Officer | only applications assigned to them |
+| APR-0217 | Appraiser & Loan Manager | every branch |
+| BRA-0001, BRA-0002, BRA-0003 | Branch Admin | Gopalpura (b1), Malviya Nagar (b2), Vaishali Nagar (b3) |
+
+Add people for other branches from **Staff & access** while signed in as ADM-0001.
 
 ## Dummy records
 

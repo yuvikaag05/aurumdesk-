@@ -856,6 +856,13 @@ body.staff-mode{--hdr-h:0px}
 .qi:hover{border-color:var(--field)}
 .qi.on{border-color:var(--navy);background:var(--info-soft);box-shadow:inset 4px 0 0 var(--gold)}
 .qi .chip{margin-top:3px}
+.ssearch{margin-bottom:var(--s4)}
+.ssearch label{display:block}
+.ssearch :is(input).in{height:44px;font-size:var(--fs-md)}
+#sres{max-height:340px;overflow-y:auto}
+#sres:not(:empty){margin-top:var(--s2)}
+.sres-n{margin-bottom:var(--s2);font-size:var(--fs-xs)}
+.sgrid .tbl :is(select).in.cas{min-width:230px;height:40px;font-size:var(--fs-md)}
 .appstrip{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s4) var(--s6);margin-bottom:var(--s5);padding:var(--s4) var(--s5);border:1px solid var(--line);border-top:3px solid var(--navy);border-radius:var(--r-lg);background:#fff;box-shadow:var(--sh-2)}
 .appstrip small{display:block;font-size:var(--fs-xs);color:var(--muted)}
 .appstrip b{font-size:var(--fs-base);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
@@ -1480,7 +1487,7 @@ function LD(){
  const ac=s.accepted,ad=s.adminSig;
  return{ref:APP.id+'-SL',at:s.at,b,c,s,ap,rows,tot,val,
   addr:[c.pin?('PIN '+c.pin):'',c.state||b.state].filter(Boolean).join(', '),
-  terms:[['Application reference',APP.id],['Sanction letter number',APP.id+'-SL'],['Type of loan','Gold loan (secured against gold ornaments / bars / coins)'],['Loan variant','Standard gold loan'],['Sanctioned amount',rs(s.amount)+' (Rupees '+words(s.amount)+' only)'],['Tenure',s.tenure+' month'+(s.tenure>1?'s':'')],['Purpose of loan','Personal / general financial needs'],['Interest type','Fixed'],['Method of computation','Simple interest on the outstanding principal, calculated daily'],['Annualised interest rate',s.rate.toFixed(2)+'% per annum'],['Rate methodology','Fixed for the whole tenure; not linked to any floating benchmark'],['Processing fee',rs(s.fee)+' (0.25% of loan, min. Rs. 200, max. Rs. 1,500)'],['GST on fee (18%)',rs(s.gst)],['Net amount to be disbursed',rs(s.net)],['Mode of disbursal',APP.disb?(APP.disb.mode==='bank'?'Bank transfer '+APP.disb.acct+' (UTR '+APP.disb.ref+')':'Cash (ref '+APP.disb.ref+')'):'Bank transfer to the borrower\'s account (cash up to Rs. 20,000)'],['Branch',b.name+', '+b.area+', '+b.city],['Sanction valid till',fmtD(s.at+7*864e5)]],
+  terms:[['Application reference',APP.id],['Sanctioning branch',b.area+', '+b.city+', '+b.state+' (branch code '+b.id.toUpperCase()+')'],['Sanction letter number',APP.id+'-SL'],['Type of loan','Gold loan (secured against gold ornaments / bars / coins)'],['Loan variant','Standard gold loan'],['Sanctioned amount',rs(s.amount)+' (Rupees '+words(s.amount)+' only)'],['Tenure',s.tenure+' month'+(s.tenure>1?'s':'')],['Purpose of loan','Personal / general financial needs'],['Interest type','Fixed'],['Method of computation','Simple interest on the outstanding principal, calculated daily'],['Annualised interest rate',s.rate.toFixed(2)+'% per annum'],['Rate methodology','Fixed for the whole tenure; not linked to any floating benchmark'],['Processing fee',rs(s.fee)+' (0.25% of loan, min. Rs. 200, max. Rs. 1,500)'],['GST on fee (18%)',rs(s.gst)],['Net amount to be disbursed',rs(s.net)],['Mode of disbursal',APP.disb?(APP.disb.mode==='bank'?'Bank transfer '+APP.disb.acct+' (UTR '+APP.disb.ref+')':'Cash (ref '+APP.disb.ref+')'):'Bank transfer to the borrower\'s account (cash up to Rs. 20,000)'],['Branch',b.name+', '+b.area+', '+b.city],['Sanction valid till',fmtD(s.at+7*864e5)]],
   gold:[['Gold rate used (24K)',rs(ap.rate24)+' per gram'],['Purity test',ap.test||'Acid + electronic'],['Purchase bill',ap.bill||'Not provided'],['Bill GSTIN',APP.docs.gst||'Not applicable'],['Appraised value',rs(tot.v)],['Maximum eligible loan',rs(ap.max)],['Sealed packet number',ap.seal]],
   photos:ornAll(APP.docs).sort((a,b)=>(a.n>0)-(b.n>0)) /* the first photo of every item comes first */.concat((APP.docs.bill||[]).filter(p=>!isPdf(p)).map((p,i)=>({src:p,cap:'Purchase bill '+(i+1)}))),face:APP.docs.photo||'',
   cust:ac?{name:ac.sig,mode:ac.mode,at:ac.at,st:ac.strokes,by:ac.by}:null,
@@ -1722,7 +1729,7 @@ const ROLE={
  kyc:{name:'KYC Officer',blurb:'Verifies identity proofs & photo',tabs:['kyc']},
  lm:{name:'Appraiser & Loan Manager',blurb:'Values gold, sanctions loans',tabs:['appr','sanc']},
  admin:{name:'Branch Admin',blurb:'Full control of the branch',tabs:['over','kyc','appr','sanc','disb','cust','staff','ltv']}};
-const TABS={ltv:['Loan settings (LTV)','coin'],over:['Overview','grid'],kyc:['KYC verification','user'],appr:['Gold appraisal','coin'],sanc:['Loan sanction','shield'],disb:['Disbursal & vault','vault'],staff:['Staff & access','users'],cust:['Customers','user']};
+const TABS={central:['All branches (KYC)','grid'],ltv:['Loan settings (LTV)','coin'],over:['Overview','grid'],kyc:['KYC verification','user'],appr:['Gold appraisal','coin'],sanc:['Loan sanction','shield'],disb:['Disbursal & vault','vault'],staff:['Staff & access','users'],cust:['Customers','user']};
 loadRoles();
 /* ---------- admin: custom roles & customers ---------- */
 const TAB_DESC={over:'See every application (overview)',kyc:'Verify IDs & photo, request documents, reject at KYC',appr:'Appraise gold and set eligibility',sanc:'Sanction amount, rate and tenure',disb:'Record signature, disburse & store in vault'};
@@ -1736,7 +1743,7 @@ function acfOne(id,src,label){return `<div class="thumbs">${src?`<div class="th2
 function CustPane(){
  const cm=Object.values(custs()),A=apps(),v=k=>esc(ACF.v[k]||'');
  const rows=cm.map(c=>{const a=A[c.appId];return `<tr><td>${esc(c.name)}</td><td>+91 ${c.mobile}</td><td>${a?a.id:'—'}</td><td>${a?chip(a.status):'—'}</td><td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-cpin="${c.mobile}">Reset PIN</button> <button class="btn btn-ghost btn-sm" data-cfix="${c.mobile}">Correct details</button> ${a?`<button class="btn btn-ghost btn-sm" data-open="${a.id}">Open</button>`:''}</td></tr>`}).join('');
- const pinv=v('cfp'),nearId=(pinv.length===6?BRANCHES.slice().sort((a,b)=>pinScore(pinv,b)-pinScore(pinv,a))[0]:BRANCHES[0]).id,selB=ACF.v.cfb||nearId;
+ const pinv=v('cfp'),nearId=(pinv.length===6?BRANCHES.slice().sort((a,b)=>pinScore(pinv,b)-pinScore(pinv,a))[0]:BRANCHES[0]).id,mine=myBranches(),selB=mine.some(b=>b.id===(ACF.v.cfb||nearId))?(ACF.v.cfb||nearId):mine[0].id;
  const idt=i=>`<select class="in" data-cty="${i}">${Object.entries(ID_TYPES).map(([k,t])=>`<option value="${k}" ${ACF.ids[i].type===k?'selected':''}>${t.label}</option>`).join('')}</select>`;
  return `<div class="spane"><h2>Customers</h2>
  ${ACF.done?`<div class="gate ok"><b>Customer added</b><p>${esc(ACF.done.name)} can now log in at the customer portal with mobile <b>+91 ${ACF.done.mobile}</b> and the PIN you set. Application <b>${ACF.done.id}</b> is in the KYC queue.</p></div>`:''}
@@ -1748,7 +1755,7 @@ function CustPane(){
   <p class="lbl2" style="margin-top:6px">Gold &amp; loan</p>
   <div class="cols"><div class="field"><label>Type</label><select class="in" id="cft">${['Ornament','Bar','Coin'].map(t=>`<option ${ACF.v.cft===t?'selected':''}>${t}</option>`).join('')}</select></div><div class="field"><label>Approx. weight (g)</label><input class="in" id="cfg" type="number" step="0.1" value="${v('cfg')}"></div>
   <div class="field"><label>Purity</label><select class="in" id="cfk">${[18,20,22,24].map(k=>`<option ${+ACF.v.cfk===k||(!ACF.v.cfk&&k===22)?'selected':''}>${k}</option>`).join('')}</select></div><div class="field"><label>Loan amount (₹)</label><input class="in" id="cfa" inputmode="numeric" value="${v('cfa')}"></div></div>
-  <div class="field"><label>Branch</label><select class="in" id="cfb">${BRANCHES.map(b=>`<option value="${b.id}" ${b.id===selB?'selected':''}>${b.area}, ${b.city} (${b.state})</option>`).join('')}</select></div>
+  <div class="field"><label>Branch</label><select class="in" id="cfb">${mine.map(b=>`<option value="${b.id}" ${b.id===selB?'selected':''}>${b.area}, ${b.city} (${b.state})</option>`).join('')}</select></div>
   <p class="lbl2">Photos of gold (required)</p>${acfThumbs('orn',6)}
   <p class="lbl2">Purchase bill (optional)</p>${acfThumbs('bill',3)}<label class="cb" style="margin:8px 0"><input type="checkbox" id="cfNB" ${ACF.noBill?'checked':''}><span>Customer has no bill</span></label>
   ${ACF.bill.length&&!ACF.noBill?`<div class="field"><label>GSTIN on the bill (required)</label><input class="in" id="cfgst" maxlength="15" value="${v('cfgst')}" placeholder="e.g. 08ABCDE1234F1Z5" style="text-transform:uppercase"><div style="font-size:13px;margin-top:6px">${(()=>{const g=gstCheck(ACF.v.cfgst);return (ACF.v.cfgst||'').length<15?'':g.ok?`<span class="ok">✓ ${esc(g.msg)}</span>`:`<span style="color:var(--danger)">✕ ${esc(g.msg)}</span>`})()}</div></div>`:''}
@@ -1790,11 +1797,11 @@ function wireCust(){
  const nb=$('#cfNB');if(nb)nb.onchange=rr;
  ['cfm','cfp','cfg','cfa'].forEach(id=>{const e=$('#'+id);if(e&&id!=='cfg')e.oninput=()=>{e.value=e.value.replace(/\D/g,'')}});{const gx=$('#cfgst');if(gx){gx.oninput=()=>{gx.value=gx.value.toUpperCase().replace(/[^A-Z0-9]/g,'');if(gx.value.length===15||gx.value.length===14)rr()}}}
  $('#cfl').oninput=e=>e.target.value=e.target.value.replace(/\D/g,'');
- $('#cfp').addEventListener('input',e=>{if(e.target.value.length===6){const n=BRANCHES.slice().sort((a,b)=>pinScore(e.target.value,b)-pinScore(e.target.value,a))[0];$('#cfb').value=n.id}});
+ $('#cfp').addEventListener('input',e=>{if(e.target.value.length===6){const n=BRANCHES.slice().sort((a,b)=>pinScore(e.target.value,b)-pinScore(e.target.value,a))[0];if(myBranches().some(b=>b.id===n.id))$('#cfb').value=n.id}});
  $('#cfGo').onclick=async()=>{
   acfRead();const v=ACF.v,er=$('#e-cf'),fail=m=>{er.textContent=m;er.classList.add('on')};er.classList.remove('on');
   const name=(v.cfn||'').replace(/\s+/g,' ').trim(),mob=(v.cfm||'').trim(),dob=v.cfd||'',pin=(v.cfp||'').trim(),lp=v.cfl||'',em=(v.cfe||'').trim();
-  const type=v.cft||'Ornament',g=+v.cfg,karat=+(v.cfk||22),amt=+(v.cfa||0),br=v.cfb||BRANCHES[0].id;
+  const type=v.cft||'Ornament',g=+v.cfg,karat=+(v.cfk||22),amt=+(v.cfa||0),br=v.cfb||myBranches()[0].id;
   if(!(name.length<=60&&/^[A-Za-z][A-Za-z.'-]+( [A-Za-z][A-Za-z.'-]*){1,4}$/.test(name)))return fail('Enter the customer\'s first and last name (letters only).');
   if(!/^[6-9]\d{9}$/.test(mob))return fail('Enter a valid 10-digit mobile number starting with 6–9.');
   if(custs()[mob])return fail('This mobile number already has a customer account.');
@@ -1828,18 +1835,23 @@ function wireCust(){
 
 let USER=null;
 try{const sid=sessionStorage.getItem('aurum_su');if(sid)USER=staffList().find(u=>u.id===sid&&u.active)||null}catch(e){}
-const ST={tab:null,sel:null,fails:0,lock:0};
-const can=t=>!!USER&&ROLE[USER.role].tabs.includes(t);
+const ST={tab:null,sel:null,fails:0,lock:0,q:'',found:null,cf:{b:'',s:'',a:''}};
+/* An admin without a branch is head office; an admin with a branch runs that branch only. The server enforces the same. */
+const myTabs=()=>{const t=ROLE[USER.role].tabs;return USER.role!=='admin'?t:USER.branch?t.filter(x=>x!=='ltv'):[t[0],'central',...t.slice(1)]};
+const roleName=u=>u.role==='admin'&&!u.branch&&SRV.on?'Head Office Admin':(ROLE[u.role]||{name:u.role}).name;
+const brName=id=>{const b=BRANCHES.find(x=>x.id===id);return b?b.area+', '+b.city:'—'};
+const myBranches=()=>USER&&USER.branch?BRANCHES.filter(b=>b.id===USER.branch):BRANCHES;
+const can=t=>!!USER&&myTabs().includes(t);
 const initials=n=>n.split(/\s+/).map(x=>x[0]).slice(0,2).join('').toUpperCase();
 const allApps=()=>Object.values(apps()).sort((a,b)=>b.created-a.created);
 const inKyc=a=>a.status==='submitted'||a.status==='docs_requested';
 const relevant=a=>USER.role==='admin'||can('over')||(can('kyc')&&inKyc(a))||(can('appr')&&(a.status==='kyc_verified'||a.status==='appr_review'||!!a.hold))||(can('sanc')&&(a.status==='appraised'||a.status==='appr_review'))||(can('disb')&&(a.status==='sanctioned'||a.status==='accepted'));
-const pendTab=t=>{const l=allApps();return t==='kyc'?l.filter(a=>a.status==='submitted').length:t==='appr'?l.filter(a=>a.status==='kyc_verified'||!!a.hold).length:t==='sanc'?l.filter(a=>a.status==='appraised').length:t==='disb'?l.filter(a=>a.status==='accepted').length:0};
-function tabFor(a){const s=a.status;if(a.hold&&!a.sanc&&can('appr'))return 'appr';const t=inKyc(a)?'kyc':s==='kyc_verified'?'appr':(s==='appraised'||s==='appr_review')?'sanc':'disb';return can(t)?t:ROLE[USER.role].tabs[0]}
+const pendTab=t=>{const l=allApps();return t==='central'?l.filter(a=>inKyc(a)&&!a.assignedTo).length:t==='kyc'?l.filter(a=>a.status==='submitted').length:t==='appr'?l.filter(a=>a.status==='kyc_verified'||!!a.hold).length:t==='sanc'?l.filter(a=>a.status==='appraised').length:t==='disb'?l.filter(a=>a.status==='accepted').length:0};
+function tabFor(a){const s=a.status;if(a.hold&&!a.sanc&&can('appr'))return 'appr';const t=inKyc(a)?'kyc':s==='kyc_verified'?'appr':(s==='appraised'||s==='appr_review')?'sanc':'disb';return can(t)?t:myTabs()[0]}
 function selectApp(id){ST.sel=id;APP=apps()[id]||null}
 function curApp(q){
  let a=ST.sel&&(APP&&APP.id===ST.sel?APP:apps()[ST.sel]);
- if(!a||(USER.role!=='admin'&&!q.find(x=>x.id===a.id))){a=q[0]||null;ST.sel=a?a.id:null}
+ if(!a||(USER.role!=='admin'&&ST.found!==a.id&&!q.find(x=>x.id===a.id))){a=q[0]||null;ST.sel=a?a.id:null}
  APP=a?(APP&&APP.id===a.id?APP:a):null;
 }
 function gate(msg,tab){return `<div class="gate"><b>Nothing to do here yet</b><p>${msg}</p>${tab&&can(tab)?`<button class="btn btn-ghost btn-sm" data-tab="${tab}">Go to ${TABS[tab][0]}</button>`:''}</div>`}
@@ -1859,28 +1871,82 @@ function StaffLogin(){
 function Staff(){
  if(!USER)return StaffLogin();
  const rl=ROLE[USER.role],list=allApps(),q=list.filter(relevant);
- if(!ST.tab||!rl.tabs.includes(ST.tab))ST.tab=rl.tabs[0];
+ if(!ST.tab||!myTabs().includes(ST.tab))ST.tab=myTabs()[0];
  curApp(q);
  const bar=`<div class="sbar"><div class="logo"><span class="logo-mark" style="width:34px;height:34px;font-size:18px">A</span><span>AurumDesk<small>Branch staff portal</small></span></div>
-  <div class="sb-mid">Gopalpura branch · Jaipur</div><div class="sb-r"><button class="btn btn-cta btn-sm" id="lout">${I('out')} Sign out</button></div></div>`;
- const tabs=rl.tabs.map(t=>{const p=pendTab(t);return `<button class="role ${ST.tab===t?'on':''}" data-tab="${t}"><span class="ri">${I(TABS[t][1])}</span><span><b>${TABS[t][0]}</b></span>${p?`<em>${p}</em>`:''}</button>`}).join('');
- const showQ=!['over','staff','cust','ltv'].includes(ST.tab);
+  <div class="sb-mid">${!SRV.on?'Gopalpura branch · Jaipur':USER.branch?esc(brName(USER.branch))+' branch':'All branches'}</div><div class="sb-r"><button class="btn btn-cta btn-sm" id="lout">${I('out')} Sign out</button></div></div>`;
+ const tabs=myTabs().map(t=>{const p=pendTab(t);return `<button class="role ${ST.tab===t?'on':''}" data-tab="${t}"><span class="ri">${I(TABS[t][1])}</span><span><b>${TABS[t][0]}</b></span>${p?`<em>${p}</em>`:''}</button>`}).join('');
+ const showQ=!['over','central','staff','cust','ltv'].includes(ST.tab);
  const qHtml=showQ?`<p class="eyebrow2" style="margin-top:18px">${USER.role==='admin'?'All applications':'My queue'} (${q.length})</p>${q.length?q.map(a=>`<button class="qi ${APP&&APP.id===a.id?'on':''}" data-sel="${a.id}"><b>${esc(a.c.name)}</b><span>${a.id} · ${inr(a.c.amount)}</span>${chip(a.status)}</button>`).join(''):'<p class="mut" style="font-size:13px">Queue is empty.</p>'}`:'';
  let main='';
  if(ST.tab==='over')main=Overview(list);
+ else if(ST.tab==='central')main=CentralPane(list);
  else if(ST.tab==='staff')main=StaffMgmt();
  else if(ST.tab==='cust')main=CustPane();
  else if(ST.tab==='ltv')main=LtvPane();
  else if(!APP)main=`<div class="spane"><h2>${TABS[ST.tab][0]}</h2><div class="gate"><b>Queue is empty</b><p>New applications from the customer portal will appear here.</p>${USER.role==='admin'&&!SRV.on?'<button class="btn btn-ghost btn-sm" id="addSample">Add sample application</button>':''}</div></div>`;
  else{
   const c=APP.c,panes={kyc:paneKYC,appr:paneAppr,sanc:paneSanc,disb:paneDisb};
-  main=`<div class="appstrip"><div><small>Application</small><b>${APP.id}</b></div><div><small>Applicant</small><b>${esc(c.name)}</b></div><div><small>Requested</small><b>${inr(c.amount)}</b></div><div><small>Gold declared</small><b>${esc(goldStr(c))}</b></div><div style="margin-left:auto">${chip(APP.status)}</div></div>
+  main=`<div class="appstrip"><div><small>Application</small><b>${APP.id}</b></div><div><small>Applicant</small><b>${esc(c.name)}</b></div><div><small>Branch</small><b>${esc(brName(c.branchId))}</b></div><div><small>Requested</small><b>${inr(c.amount)}</b></div><div><small>Gold declared</small><b>${esc(goldStr(c))}</b></div><div style="margin-left:auto">${chip(APP.status)}</div></div>
   <div class="spane"><h2>${TABS[ST.tab][0]}</h2>${panes[ST.tab]()}${USER.role==='admin'?adminCtl():''}
   <div class="bcard" style="margin-top:20px"><h3 style="font-size:16px;margin-bottom:12px">Audit trail</h3><div class="audit">${APP.log.map(l=>`<div><span>${fmtT(l.t)}</span><b>${esc(l.who)}</b>${esc(l.txt)}</div>`).join('')}</div></div></div>`;
  }
  return `<div class="staff">${bar}<div class="wrap"><div class="sgrid"><aside class="roles">
-  <div class="whoami" style="border:0;margin:0 0 14px;padding:0"><span class="avatar2">${initials(USER.name)}</span><div><b>${esc(USER.name)}</b><small>${rl.name} · ${USER.id}</small></div></div>
-  <p class="eyebrow2">Workspace</p>${tabs}${qHtml}</aside><div>${main}</div></div></div></div>`;
+  <div class="whoami" style="border:0;margin:0 0 14px;padding:0"><span class="avatar2">${initials(USER.name)}</span><div><b>${esc(USER.name)}</b><small>${roleName(USER)} · ${USER.id}</small></div></div>
+  ${searchBox()}<p class="eyebrow2">Workspace</p>${tabs}${qHtml}</aside><div>${main}</div></div></div></div>`;
+}
+
+/* ---------- search (every staff role): only what the server sent to this account can be found ---------- */
+function searchHits(text){
+ const q=text.trim().toLowerCase();if(q.length<2)return '';
+ const num=q.replace(/[\s+-]/g,''),digits=/^\d{3,}$/.test(num)?num:'';
+ const hit=(...f)=>f.some(x=>String(x||'').toLowerCase().includes(q))||!!digits&&String(f[1]||'').includes(digits.replace(/^91(?=\d{10}$)/,''));
+ const list=allApps(),apps_=list.filter(a=>hit(a.c.name,a.c.mobile,a.id));
+ const bare=Object.values(custs()).filter(c=>!list.some(a=>a.c.mobile===c.mobile)&&hit(c.name,c.mobile));
+ const n=apps_.length+bare.length;
+ if(!n)return '<p class="mut sres-n">No matching customer.</p>';
+ return `<p class="mut sres-n">${n} ${n===1?'result':'results'}</p>`+
+  apps_.slice(0,8).map(a=>`<button type="button" class="qi" data-found="${a.id}"><b>${esc(a.c.name)}</b><span>+91 ${esc(a.c.mobile)}</span><span>${a.id} · ${esc(brName(a.c.branchId))}</span>${chip(a.status)}</button>`).join('')+
+  bare.slice(0,4).map(c=>`<div class="qi"><b>${esc(c.name)}</b><span>+91 ${esc(c.mobile)}</span><span>No application yet</span></div>`).join('')+
+  (apps_.length>8?'<p class="mut sres-n">Type more to narrow the list.</p>':'');
+}
+function searchBox(){return `<div class="ssearch" role="search"><label class="eyebrow2" for="sq">Search customers</label><input class="in" id="sq" type="search" autocomplete="off" placeholder="Name, mobile or application ID" value="${esc(ST.q)}"><div id="sres" aria-live="polite">${searchHits(ST.q)}</div></div>`}
+function wireSearch(){
+ const i=$('#sq'),box=$('#sres');if(!i)return;
+ i.oninput=()=>{ST.q=i.value;box.innerHTML=searchHits(ST.q)};
+ box.onclick=e=>{const b=e.target.closest('[data-found]');if(!b)return;selectApp(b.dataset.found);if(!APP)return;ST.found=APP.id;ST.tab=tabFor(APP);if(ST.tab==='central'||ST.tab==='over'){const t=myTabs().find(x=>x==='kyc');if(t)ST.tab=t}ST.q='';render(true)};
+}
+
+/* ---------- central KYC dashboard: every branch in one place ---------- */
+const officersFor=a=>staffList().filter(u=>u.active&&u.role!=='admin'&&(ROLE[u.role]||{tabs:[]}).tabs.includes('kyc')&&(!u.branch||u.branch===a.c.branchId));
+function CentralPane(list){
+ const f=ST.cf,open=list.filter(inKyc),who=id=>{const u=staffList().find(x=>x.id===id);return u?u.name+' ('+id+')':id};
+ const rows=list.filter(a=>(!f.b||a.c.branchId===f.b)&&(f.s==='all'||(f.s?a.status===f.s:inKyc(a)))&&(!f.a||(f.a==='yes')===!!a.assignedTo));
+ const used=BRANCHES.filter(b=>list.some(a=>a.c.branchId===b.id));
+ const sel=(id,label,val,opts)=>`<div class="field"><label for="${id}">${label}</label><select class="in" id="${id}">${opts.map(([v,t])=>`<option value="${v}" ${v===val?'selected':''}>${esc(t)}</option>`).join('')}</select></div>`;
+ const stats=[['Waiting for KYC',open.length],['Not yet assigned',open.filter(a=>!a.assignedTo).length],['Assigned',open.filter(a=>a.assignedTo).length],['Branches with applications',used.length]];
+ const cell=a=>{
+  if(!inKyc(a))return a.assignedTo?esc(who(a.assignedTo)):'—';
+  const l=officersFor(a);
+  if(!l.length&&!a.assignedTo)return '<span class="mut">No KYC officer for this branch</span>';
+  return `<select class="in cas" data-assign="${a.id}" aria-label="KYC officer for ${a.id}"><option value="">Not assigned</option>${l.map(u=>`<option value="${u.id}" ${u.id===a.assignedTo?'selected':''}>${esc(u.name)} (${u.id})</option>`).join('')}${a.assignedTo&&!l.some(u=>u.id===a.assignedTo)?`<option value="${esc(a.assignedTo)}" selected>${esc(who(a.assignedTo))}</option>`:''}</select>`;
+ };
+ return `<div class="spane"><h2>All branches (KYC)</h2><div class="statg">${stats.map(x=>`<div class="stat"><small>${x[0]}</small><b>${x[1]}</b></div>`).join('')}</div>
+ <div class="bcard" style="margin-top:18px"><div class="cols">
+  ${sel('cfBr','Branch',f.b,[['','All branches'],...BRANCHES.map(b=>[b.id,b.area+', '+b.city+' ('+list.filter(a=>a.c.branchId===b.id).length+')'])])}
+  ${sel('cfSt','Status',f.s,[['','Waiting for KYC'],['all','All statuses'],...Object.entries(STATUS).map(([k,v])=>[k,v[0]])])}
+  ${sel('cfAs','Assignment',f.a,[['','Any'],['no','Not assigned'],['yes','Assigned']])}</div>
+ <p class="mut">${rows.length} ${rows.length===1?'application':'applications'}</p>
+ ${rows.length?`<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Customer</th><th>Branch</th><th>Status</th><th>KYC officer</th><th></th></tr></thead><tbody>${rows.map(a=>`<tr><td><b>${esc(a.c.name)}</b><br><span class="mut">${a.id}<br>+91 ${esc(a.c.mobile)}</span></td><td>${esc(brName(a.c.branchId))}</td><td>${chip(a.status)}</td><td>${cell(a)}</td><td><button class="btn btn-ghost btn-sm" data-open="${a.id}">Open</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="mut">No applications match these filters.</p>'}</div></div>`;
+}
+function wireCentral(){
+ [['cfBr','b'],['cfSt','s'],['cfAs','a']].forEach(([id,k])=>{const e=$('#'+id);if(e)e.onchange=()=>{ST.cf[k]=e.value;render(true)}});
+ $$('[data-assign]').forEach(e=>e.onchange=async()=>{
+  const id=e.dataset.assign,officer=e.value;e.disabled=true;
+  if(SRV.on){await srvFlush();const r=await srvApi('POST','/api/staff/assign',{id,officer});if(!r.ok){toast(r.error||'Could not assign');render(true);return}await srvPull()}
+  else{const m=apps();if(officer)m[id].assignedTo=officer;else delete m[id].assignedTo;DB.set('aurum_apps',m)}
+  APP=null;render(true);toast(officer?'Application assigned':'Assignment removed');
+ });
 }
 
 function todayBoard(list){
@@ -1898,10 +1964,10 @@ function Overview(list){
  const n=f=>list.filter(f).length,paid=list.filter(a=>a.status==='disbursed').reduce((s,a)=>s+a.sanc.net,0);
  const stats=[['Total applications',list.length],['In KYC',n(inKyc)],['Appraisal / sanction',n(a=>a.status==='kyc_verified'||a.status==='appraised')],['Ready to disburse',n(a=>a.status==='accepted'||a.status==='sanctioned')],['Disbursed',n(a=>a.status==='disbursed')],['Total paid out',inr(paid)]];
  const act=list.flatMap(a=>a.log.map(l=>({...l,id:a.id,nm:a.c.name}))).sort((x,y)=>y.t-x.t).slice(0,10);
- return `<div class="spane"><h2>Branch overview</h2>
+ return `<div class="spane"><h2>${SRV.on&&!USER.branch?'All branches overview':'Branch overview'}</h2>
  ${todayBoard(list)}<h3 class="ph" style="margin:20px 0 10px">Pipeline by stage</h3><div class="statg">${stats.map(s=>`<div class="stat"><small>${s[0]}</small><b>${s[1]}</b></div>`).join('')}</div>
  <div class="bcard" style="margin-top:18px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><h3 class="ph" style="margin:0">All applications</h3>${SRV.on?'':'<button class="btn btn-ghost btn-sm" id="addSample">+ Add sample application</button>'}</div>
- ${list.length?`<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>ID</th><th>Customer</th><th>Gold</th><th>Requested</th><th>Status</th><th>Updated</th><th></th></tr></thead><tbody>${list.map(a=>`<tr><td>${a.id}</td><td>${esc(a.c.name)}</td><td>${esc(a.c.type)} · ${a.c.grams} g</td><td>${inr(a.c.amount)}</td><td>${chip(a.status)}</td><td style="font-weight:500">${age(a.log[0].t)}</td><td><button class="btn btn-ghost btn-sm" data-open="${a.id}">Open</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="mut">No applications yet. Submit one from the customer portal.</p>'}</div>
+ ${list.length?`<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>ID</th><th>Customer</th><th>Branch</th><th>Gold</th><th>Requested</th><th>Status</th><th>Updated</th><th></th></tr></thead><tbody>${list.map(a=>`<tr><td>${a.id}</td><td>${esc(a.c.name)}</td><td>${esc(brName(a.c.branchId))}</td><td>${esc(a.c.type)} · ${a.c.grams} g</td><td>${inr(a.c.amount)}</td><td>${chip(a.status)}</td><td style="font-weight:500">${age(a.log[0].t)}</td><td><button class="btn btn-ghost btn-sm" data-open="${a.id}">Open</button></td></tr>`).join('')}</tbody></table></div>`:'<p class="mut">No applications yet. Submit one from the customer portal.</p>'}</div>
  <div class="bcard" style="margin-top:18px"><h3 class="ph">Recent activity</h3><div class="audit">${act.length?act.map(l=>`<div><span>${fmtT(l.t)}</span><b>${esc(l.who)}</b>${esc(l.id)} · ${esc(l.nm)} — ${esc(l.txt)}</div>`).join(''):'<p class="mut">No activity yet.</p>'}</div></div></div>`;
 }
 function LtvPane(){
@@ -1919,18 +1985,18 @@ function wireLtv(){
   setLtv(v);document.activeElement.blur();render(true);toast('Lending percentages saved')};
 }
 function StaffMgmt(){
- const l=staffList();
- return `<div class="spane"><h2>Staff &amp; access</h2><div class="bcard"><h3 class="ph">Staff accounts</h3><div style="overflow-x:auto"><table class="tbl"><thead><tr><th>ID</th><th>Name</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody>
- ${l.map(u=>`<tr><td>${u.id}</td><td>${esc(u.name)}</td><td>${(ROLE[u.role]||{name:u.role}).name}</td><td>${u.active?'<span class="ok">Active</span>':'<span style="color:var(--danger);font-weight:600">Disabled</span>'}</td><td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-pin="${u.id}">Reset PIN</button> ${u.id===USER.id?'':`<button class="btn btn-ghost btn-sm" data-tg="${u.id}">${u.active?'Disable':'Enable'}</button>`}</td></tr>`).join('')}</tbody></table></div></div>
- <div class="bcard" style="margin-top:18px"><h3 class="ph">Add staff member</h3><div class="cols"><div class="field"><label>Full name</label><input class="in" id="sn" placeholder="e.g. Amit Verma"></div><div class="field"><label>Role</label><select class="in" id="sr">${Object.entries(ROLE).map(([k,x])=>`<option value="${k}">${esc(x.name)}</option>`).join('')}</select></div><div class="field"><label>Initial 4-digit PIN</label><input class="in" id="sp" inputmode="numeric" maxlength="4" placeholder="••••"></div></div><div class="err" id="e-s"></div><button class="btn btn-cta btn-sm" id="sadd">Create account</button></div>
+ const l=staffList().filter(u=>!USER.branch||u.branch===USER.branch),own=!!USER.branch;
+ return `<div class="spane"><h2>Staff &amp; access</h2><div class="bcard"><h3 class="ph">Staff accounts</h3><div style="overflow-x:auto"><table class="tbl"><thead><tr><th>ID</th><th>Name</th><th>Role</th><th>Branch</th><th>Status</th><th></th></tr></thead><tbody>
+ ${l.map(u=>`<tr><td>${u.id}</td><td>${esc(u.name)}</td><td>${roleName(u)}</td><td>${u.branch?esc(brName(u.branch)):'All branches'}</td><td>${u.active?'<span class="ok">Active</span>':'<span style="color:var(--danger);font-weight:600">Disabled</span>'}</td><td style="white-space:nowrap"><button class="btn btn-ghost btn-sm" data-pin="${u.id}">Reset PIN</button> ${u.id===USER.id?'':`<button class="btn btn-ghost btn-sm" data-tg="${u.id}">${u.active?'Disable':'Enable'}</button>`}</td></tr>`).join('')}</tbody></table></div></div>
+ <div class="bcard" style="margin-top:18px"><h3 class="ph">Add staff member</h3><div class="cols"><div class="field"><label>Full name</label><input class="in" id="sn" placeholder="e.g. Amit Verma"></div><div class="field"><label>Role</label><select class="in" id="sr">${Object.entries(ROLE).map(([k,x])=>`<option value="${k}">${esc(x.name)}</option>`).join('')}</select></div>${SRV.on?`<div class="field"><label for="sb">Branch</label><select class="in" id="sb">${own?'':'<option value="">All branches (head office)</option>'}${myBranches().map(b=>`<option value="${b.id}">${b.area}, ${b.city}</option>`).join('')}</select></div>`:''}<div class="field"><label>Initial 4-digit PIN</label><input class="in" id="sp" inputmode="numeric" maxlength="4" placeholder="••••"></div></div><div class="err" id="e-s"></div><button class="btn btn-cta btn-sm" id="sadd">Create account</button></div>
  ${SRV.on?'':`<div class="bcard" style="margin-top:18px"><h3 class="ph">Demo data</h3><p class="mut" style="margin-bottom:10px">Remove every customer account and application from this browser to start the demo fresh.</p><button class="btn btn-line btn-sm" id="wipe" style="color:var(--danger);border-color:var(--danger)">Clear all customers &amp; applications</button></div>`}
  <div class="bcard" style="margin-top:18px"><h3 class="ph">Roles &amp; permissions</h3><table class="tbl"><thead><tr><th>Role</th><th>Can do</th><th>Staff</th><th></th></tr></thead><tbody>
- ${Object.entries(ROLE).map(([k,x])=>`<tr><td>${esc(x.name)}${x.custom?' <span class="chip" style="font-size:11px">Custom</span>':''}</td><td>${k==='admin'?'Everything above, plus send back, delete, manage staff, roles &amp; customers':x.tabs.map(t=>TAB_DESC[t]).filter(Boolean).join(' · ')}</td><td>${staffList().filter(u=>u.role===k).length}</td><td>${x.custom?`<button class="btn btn-ghost btn-sm" data-rdel="${k}">Delete</button>`:''}</td></tr>`).join('')}
+ ${Object.entries(ROLE).map(([k,x])=>`<tr><td>${esc(x.name)}${x.custom?' <span class="chip" style="font-size:11px">Custom</span>':''}</td><td>${k==='admin'?'Everything for its branch (head office: all branches), plus send back, delete, manage staff, roles &amp; customers':x.tabs.map(t=>TAB_DESC[t]).filter(Boolean).join(' · ')}</td><td>${staffList().filter(u=>u.role===k).length}</td><td>${x.custom&&!USER.branch?`<button class="btn btn-ghost btn-sm" data-rdel="${k}">Delete</button>`:''}</td></tr>`).join('')}
  </tbody></table></div>
- <div class="bcard" style="margin-top:18px"><h3 class="ph">Create a role</h3><p class="mut" style="margin-bottom:12px">Define a new branch role and choose what it can work on. Then assign it when adding staff.</p>
+ ${own?'':`<div class="bcard" style="margin-top:18px"><h3 class="ph">Create a role</h3><p class="mut" style="margin-bottom:12px">Define a new branch role and choose what it can work on. Then assign it when adding staff.</p>
  <div class="cols"><div class="field"><label>Role name</label><input class="in" id="rn" placeholder="e.g. Vault Officer" maxlength="40"></div><div class="field"><label>Description (optional)</label><input class="in" id="rd" maxlength="80" placeholder="What this role does"></div></div>
  <div class="ckl" style="margin-bottom:10px">${['kyc','appr','sanc','disb','over'].map(t=>`<label class="cb"><input type="checkbox" id="rt-${t}"><span><b>${TABS[t][0]}</b> — ${TAB_DESC[t]}</span></label>`).join('')}</div>
- <div class="err" id="e-r"></div><button class="btn btn-cta btn-sm" id="radd">Create role</button></div></div>`;
+ <div class="err" id="e-r"></div><button class="btn btn-cta btn-sm" id="radd">Create role</button></div>`}</div>`;
 }
 function adminCtl(){
  const s=APP.status,done=s==='disbursed';
@@ -2120,7 +2186,7 @@ function wireStaff(){
  if(!USER){
   const go=async()=>{
    const now=Date.now(),e=$('#e-l');
-   if(SRV.on){const id=$('#lid').value.trim().toUpperCase(),pw=$('#lpin').value;await SRV.lo;const r=await srvApi('POST','/api/staff/login',{id,password:pw});if(!r.ok){e.textContent=r.error||'Could not sign in.';e.classList.add('on');return}SRV.reset();USER={id:r.user.id,name:r.user.name,role:r.user.role,active:true};ST.tab=null;ST.sel=null;await srvPull(true);render(true);return}
+   if(SRV.on){const id=$('#lid').value.trim().toUpperCase(),pw=$('#lpin').value;await SRV.lo;const r=await srvApi('POST','/api/staff/login',{id,password:pw});if(!r.ok){e.textContent=r.error||'Could not sign in.';e.classList.add('on');return}SRV.reset();USER={id:r.user.id,name:r.user.name,role:r.user.role,branch:r.user.branch||null,active:true};ST.tab=null;ST.sel=null;ST.q='';ST.found=null;ST.cf={b:'',s:'',a:''};await srvPull(true);render(true);return}
    if(now<ST.lock){e.textContent='Too many attempts. Try again in '+Math.ceil((ST.lock-now)/1000)+' s.';e.classList.add('on');return}
    const id=$('#lid').value.trim().toUpperCase(),pin=$('#lpin').value.trim(),u=staffList().find(x=>x.id===id);
    if(!u||u.pin!==pin||!u.active){ST.fails++;if(ST.fails>=3){ST.lock=now+30000;ST.fails=0}e.textContent=u&&!u.active?'This account is disabled. Contact your branch admin.':'Incorrect employee ID or PIN.';e.classList.add('on');return}
@@ -2132,10 +2198,12 @@ function wireStaff(){
  }
  const who=USER.name;
  $('#lout').onclick=()=>{if(SRV.on){clearTimeout(SRV.ft);SRV.lo=srvFlush().then(()=>srvApi('POST','/api/logout')).then(()=>SRV.reset())}USER=null;APP=null;ST.tab=null;ST.sel=null;try{sessionStorage.removeItem('aurum_su')}catch(e){}render(true);toast('Signed out')};
+ wireSearch();
  $$('[data-tab]').forEach(b=>b.onclick=()=>{ST.tab=b.dataset.tab;render(true)});
  $$('[data-sel]').forEach(b=>b.onclick=()=>{selectApp(b.dataset.sel);ST.tab=tabFor(APP);render(true)});
  $$('[data-open]').forEach(b=>b.onclick=()=>{selectApp(b.dataset.open);ST.tab=tabFor(APP);render(true)});
  const as=$('#addSample');if(as)as.onclick=()=>{sampleApp();toast('Sample application added');render(true)};
+ if(ST.tab==='central'){wireCentral();return}
  if(ST.tab==='cust'){wireCust();return}
  if(ST.tab==='ltv'){wireLtv();return}
  if(ST.tab==='staff'){
@@ -2145,7 +2213,7 @@ function wireStaff(){
    modal(`<h3>Reset PIN — ${esc(u.name)}</h3><div class="field" style="margin-top:14px"><label>${SRV.on?'New password (8+ characters)':'New 4-digit PIN'}</label><input class="in" id="np" ${SRV.on?'type="password" maxlength="100"':'inputmode="numeric" maxlength="4"'}></div><div class="err" id="e-np">Enter exactly 4 digits.</div><button class="btn btn-cta btn-sm" id="npOk">Save PIN</button>`);
    $('#npOk').onclick=async()=>{const v=$('#np').value;if(SRV.on){const r=await srvApi('PATCH','/api/staff/'+u.id,{password:v});if(!r.ok){$('#e-np').textContent=r.error||'Not allowed';show('e-np',true);return}closeModal();toast('Password updated');return}if(!/^\d{4}$/.test(v)){show('e-np',true);return}u.pin=v;DB.set('aurum_staff',l);closeModal();toast('PIN updated')}});
   $$('[data-rdel]').forEach(b=>b.onclick=()=>{const k=b.dataset.rdel;if(staffList().some(u=>u.role===k)){toast('Reassign or remove the staff in this role first');return}DB.set('aurum_roles',(DB.get('aurum_roles')||[]).filter(x=>x.key!==k));delete ROLE[k];toast('Role deleted');render(true)});
-  $('#radd').onclick=()=>{const n=$('#rn').value.replace(/\s+/g,' ').trim(),ds=$('#rd').value.trim(),tabs=['over','kyc','appr','sanc','disb'].filter(t=>$('#rt-'+t).checked),e=$('#e-r');e.classList.remove('on');
+  const ra=$('#radd');if(ra)ra.onclick=()=>{const n=$('#rn').value.replace(/\s+/g,' ').trim(),ds=$('#rd').value.trim(),tabs=['over','kyc','appr','sanc','disb'].filter(t=>$('#rt-'+t).checked),e=$('#e-r');e.classList.remove('on');
    const fail=m=>{e.textContent=m;e.classList.add('on')};
    if(!/^[A-Za-z][A-Za-z &'-]{2,39}$/.test(n))return fail('Enter a role name (3–40 letters).');
    if(Object.values(ROLE).some(x=>x.name.toLowerCase()===n.toLowerCase()))return fail('A role with this name already exists.');
@@ -2153,7 +2221,7 @@ function wireStaff(){
    const all=DB.get('aurum_roles')||[];all.push({key:'c_'+Date.now().toString(36),name:n,blurb:ds,tabs});DB.set('aurum_roles',all);loadRoles();toast('Role created: '+n);render(true)};
   $('#sadd').onclick=async()=>{const n=$('#sn').value.trim(),r=$('#sr').value,p=$('#sp').value.trim(),e=$('#e-s');e.classList.remove('on');
    if(!/^[A-Za-z][A-Za-z .'-]{2,59}$/.test(n)){e.textContent='Enter the staff member\'s full name (letters only).';e.classList.add('on');return}
-   if(SRV.on){if(!ROLE[r]){e.textContent='Choose a valid role.';e.classList.add('on');return}const x=await srvApi('POST','/api/staff',{name:n,role:r,password:p});if(!x.ok){e.textContent=x.error||'Could not create the account.';e.classList.add('on');return}await srvPull();toast('Account created: '+x.id);render(true);return}
+   if(SRV.on){if(!ROLE[r]){e.textContent='Choose a valid role.';e.classList.add('on');return}const x=await srvApi('POST','/api/staff',{name:n,role:r,password:p,branch:($('#sb')||{}).value||''});if(!x.ok){e.textContent=x.error||'Could not create the account.';e.classList.add('on');return}await srvPull();toast('Account created: '+x.id);render(true);return}
    if(!/^\d{4}$/.test(p)||weakPin(p,'','')){e.textContent=weakPin(p,'','')||'PIN must be exactly 4 digits.';e.classList.add('on');return}
    if(!ROLE[r]){e.textContent='Choose a valid role.';e.classList.add('on');return}
    if(staffList().some(u=>u.name.toLowerCase()===n.toLowerCase()&&u.role===r)){e.textContent='A staff member with this name and role already exists.';e.classList.add('on');return}
@@ -3194,6 +3262,7 @@ function branchModal(pin0){
 }
 /* language (header & menus) */
 const HI_D={
+'Search customers':'ग्राहक खोजें','Name, mobile or application ID':'नाम, मोबाइल या आवेदन आईडी','No matching customer.':'कोई मिलान वाला ग्राहक नहीं।','Type more to narrow the list.':'सूची छोटी करने के लिए और लिखें।','No application yet':'अभी कोई आवेदन नहीं','All branches (KYC)':'सभी शाखाएँ (KYC)','All branches':'सभी शाखाएँ','All branches overview':'सभी शाखाओं का अवलोकन','All statuses':'सभी स्थितियाँ','Waiting for KYC':'KYC की प्रतीक्षा में','Not yet assigned':'अभी सौंपे नहीं गए','Not assigned':'सौंपा नहीं गया','Assigned':'सौंपे गए','Assignment':'आवंटन','Branches with applications':'आवेदन वाली शाखाएँ','Head Office Admin':'मुख्यालय एडमिन','KYC officer':'KYC अधिकारी','No KYC officer for this branch':'इस शाखा के लिए कोई KYC अधिकारी नहीं','No applications match these filters.':'इन फ़िल्टर से कोई आवेदन नहीं मिला।','Application assigned':'आवेदन सौंप दिया गया','Assignment removed':'आवंटन हटाया गया',
 'Finance':'फाइनेंस','Hi Customer':'नमस्ते ग्राहक','Staff login':'स्टाफ लॉगिन','Sign out':'साइन आउट','Branches':'शाखाएँ','Menu':'मेन्यू','Gold Loan overview':'गोल्ड लोन का परिचय','Loan calculator':'लोन कैलकुलेटर','Fees & charges':'शुल्क और चार्ज','FAQs':'अक्सर पूछे जाने वाले प्रश्न','Loans':'लोन','Gold Loan':'गोल्ड लोन','Apply for Gold Loan':'गोल्ड लोन के लिए आवेदन करें','Eligibility & documents':'पात्रता और दस्तावेज़','How it works':'यह कैसे काम करता है','Calculators':'कैलकुलेटर','Branch locator':'शाखा खोजें','Offers':'ऑफ़र','Services':'सेवाएँ','Track application':'आवेदन ट्रैक करें','Insurance cover':'बीमा कवर','Help & support':'सहायता','About us':'हमारे बारे में','Do not call':'कॉल न करें (DND)','Download app':'ऐप डाउनलोड करें','Login':'लॉगिन','Home':'होम','› Loans › Gold Loan':'› लोन › गोल्ड लोन','Gold Loan up to':'गोल्ड लोन','₹2 crore':'₹2 करोड़ तक','in one branch visit':'सिर्फ़ एक शाखा-यात्रा में','Free insurance on pledged gold · Vault-secured':'गिरवी सोने पर मुफ़्त बीमा · वॉल्ट में सुरक्षित',
 'Loans from ₹5,000 to ₹2 crore with transparent, in-branch gold valuation':'₹5,000 से ₹2 करोड़ तक का लोन, शाखा में पारदर्शी सोने का मूल्यांकन','Pay only interest monthly, or pay everything at maturity — you choose':'हर महीने केवल ब्याज दें या अंत में सब चुकाएँ — आपकी पसंद','Apply online in 2 minutes, finish at your nearest branch the same day':'2 मिनट में ऑनलाइन आवेदन करें, उसी दिन नज़दीकी शाखा में पूरा करें','Apply now':'अभी आवेदन करें','Check how much you can get':'देखें कितना लोन मिल सकता है','Check your eligibility':'अपनी पात्रता जाँचें','Instant estimate based on your gold. No sign-in needed.':'आपके सोने के आधार पर तुरंत अनुमान। साइन-इन की ज़रूरत नहीं।','Gold weight':'सोने का वज़न','Gold purity':'सोने की शुद्धता','You may be eligible for up to':'आप इतने तक के लिए पात्र हो सकते हैं','Continue to apply':'आवेदन जारी रखें','Overview':'अवलोकन','Features':'विशेषताएँ','Calculator':'कैलकुलेटर','Eligibility':'पात्रता','How to apply':'आवेदन कैसे करें','FAQ':'सवाल-जवाब','APPLY NOW':'अभी आवेदन करें','How it works':'यह कैसे काम करता है','₹2 crore':'₹2 करोड़','45 min':'45 मिनट','Maximum loan':'अधिकतम लोन','Starting rate p.a.':'शुरुआती वार्षिक दर','Usual branch visit':'सामान्य शाखा यात्रा','Why choose AurumDesk Gold Loan':'AurumDesk गोल्ड लोन क्यों चुनें','Fully online application':'पूरी तरह ऑनलाइन आवेदन','One branch visit':'एक ही शाखा-यात्रा','Attractive rates':'आकर्षक ब्याज दरें','Up to ₹2 crore':'₹2 करोड़ तक','Features & benefits':'विशेषताएँ और लाभ','Transparent valuation':'पारदर्शी मूल्यांकन','Free insurance':'मुफ़्त बीमा','Secure vault storage':'सुरक्षित वॉल्ट भंडारण','Loan snapshot':'लोन एक नज़र में','Loan amount':'लोन राशि','Tenure':'अवधि','Interest rate':'ब्याज दर','Disbursal':'वितरण','Gold loan calculator':'गोल्ड लोन कैलकुलेटर','Maximum eligible loan':'अधिकतम पात्र लोन','Gold value (est.)':'सोने का मूल्य (अनुमानित)','Applied LTV':'लागू LTV','Processing fee + GST':'प्रोसेसिंग शुल्क + GST','Net amount you receive':'आपको मिलने वाली शुद्ध राशि','Apply with this estimate':'इस अनुमान के साथ आवेदन करें','Loan amount you need':'आपको चाहिए लोन राशि','Indicative 24K rate (₹/gram)':'अनुमानित 24K दर (₹/ग्राम)','editable':'बदल सकते हैं','Documents required':'आवश्यक दस्तावेज़','Start online':'ऑनलाइन शुरू करें','Share details':'विवरण दें','Pick a branch':'शाखा चुनें','Get your letter':'अपना पत्र पाएँ','Visit & receive funds':'शाखा आएँ और राशि पाएँ','Start your application':'अपना आवेदन शुरू करें','Charge':'शुल्क','Amount':'राशि','Processing fee':'प्रोसेसिंग शुल्क','Stamp duty':'स्टाम्प ड्यूटी','Penal charges':'दंडात्मक शुल्क','Frequently asked questions':'अक्सर पूछे जाने वाले प्रश्न','What is a gold loan?':'गोल्ड लोन क्या है?','Is my gold safe?':'क्या मेरा सोना सुरक्षित है?','What happens if I miss a payment?':'भुगतान चूकने पर क्या होता है?','Which jewellery is accepted?':'कौन-सा आभूषण स्वीकार है?','Your gold is worth more than you think':'आपका सोना आपकी सोच से ज़्यादा क़ीमती है','Support':'सहायता','Find a branch':'शाखा खोजें','Customer care':'ग्राहक सेवा','Grievance redressal':'शिकायत निवारण','Branch staff login':'शाखा स्टाफ लॉगिन','Company':'कंपनी','Privacy policy':'गोपनीयता नीति','Terms of use':'उपयोग की शर्तें','Please note.':'कृपया ध्यान दें।','Search AurumDesk Finance':'AurumDesk Finance खोजें','Search':'खोजें','Offers on gold loans':'गोल्ड लोन पर ऑफ़र','Processing fee waiver':'प्रोसेसिंग शुल्क माफ़','Low-rate tier':'कम दर वाला स्तर','Paperless start':'कागज़ रहित शुरुआत','Close':'बंद करें','About AurumDesk Finance':'AurumDesk Finance के बारे में','Loan range':'लोन सीमा','Accepted gold':'स्वीकार्य सोना','Ornaments, bars, coins':'आभूषण, बार, सिक्के','Insurance cover on pledged gold':'गिरवी सोने पर बीमा कवर','Packet sealing':'पैकेट सील','Storage':'भंडारण','Cover':'कवर','Name':'नाम','Mobile number':'मोबाइल नंबर','Your question':'आपका प्रश्न','Submit':'जमा करें','Your grievance':'आपकी शिकायत','Register on Do not call':'DND में पंजीकरण करें','Get the AurumDesk app':'AurumDesk ऐप प्राप्त करें','Notify me when it launches':'लॉन्च होने पर सूचित करें','PIN code':'पिन कोड','State':'राज्य','All states':'सभी राज्य','Choose language':'भाषा चुनें','English':'English','Notifications':'सूचनाएँ','Welcome to AurumDesk Finance':'AurumDesk Finance में आपका स्वागत है','Start a gold loan application to see updates here.':'अपडेट देखने के लिए गोल्ड लोन आवेदन शुरू करें।',
 'Customer login':'ग्राहक लॉगिन','Use the mobile number and 4-digit PIN you created when you applied.':'आवेदन के समय बनाया गया मोबाइल नंबर और 4-अंकों का PIN इस्तेमाल करें।','4-digit PIN':'4-अंकों का PIN','Log in':'लॉग इन करें','Branch staff?':'शाखा स्टाफ?','Go to staff login':'स्टाफ लॉगिन पर जाएँ','New customer?':'नए ग्राहक?','Apply for a gold loan':'गोल्ड लोन के लिए आवेदन करें','10-digit mobile number':'10-अंकों का मोबाइल नंबर','No account found for this mobile number. Apply for a gold loan to create one.':'इस मोबाइल नंबर पर कोई खाता नहीं मिला। खाता बनाने के लिए गोल्ड लोन हेतु आवेदन करें।','Incorrect PIN — these credentials do not match this account.':'गलत PIN — ये क्रेडेंशियल इस खाते से मेल नहीं खाते।',
