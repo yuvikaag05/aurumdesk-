@@ -1,0 +1,46 @@
+# One-server setup for the AWS free plan: app + PostgreSQL + automatic HTTPS (Caddy).
+# Usage on the server:  cp .env.production.example .env.production  (fill it in)  then  docker compose up -d --build
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      PROXY_HOPS: "1"
+      DATABASE_URL: postgres://aurum:${DB_PASSWORD}@db:5432/aurumdesk
+    depends_on:
+      db:
+        condition: service_healthy
+    expose: ["3000"]
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aurum
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: aurumdesk
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aurum -d aurumdesk"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+    depends_on: [app]
+
+volumes:
+  dbdata:
+  caddydata:
