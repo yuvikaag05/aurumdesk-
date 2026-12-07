@@ -21,10 +21,11 @@ Do not edit rows by hand; use the staff portal, so the audit trail stays complet
 ## Staff cannot sign in
 
 ```
-docker compose exec -T app node - ADM-0001 < aws/reset-staff.js
+docker compose exec -T app node - team < aws/reset-staff.js        # ADM-0001, KYC-0142, APR-0217
+docker compose exec -T app node - ADM-0001 < aws/reset-staff.js    # just one account
 ```
 
-Lists the staff accounts, sets a new random password for the one named (shown once), unlocks it and records the reset in the audit trail. `ADMIN_PASSWORD` in `.env.production` is only used the very first time the app starts; changing it later does nothing.
+Creates the account if it is one of those three, sets a new random password (shown once), unlocks it and records the reset in the audit trail. `ADMIN_PASSWORD` in `.env.production` is only used the very first time the app starts; changing it later does nothing.
 
 ## Dummy records
 
@@ -61,27 +62,14 @@ Restore from an **older** file than today's, or copy the file you want to anothe
 
 ## Move your PC's data to the server (optional)
 
-Your local database may hold real ID photos and phone numbers, and the server is public. Move it only if you need it; otherwise use the dummy records. These steps have not been run end to end.
+Your local database may hold real ID photos and phone numbers, and the server is public. Move it only if you need it; otherwise use the dummy records. The copy and import were tested between two databases on the PC, not yet against the server.
 
 Staff accounts, sessions and pending codes are deliberately left out, so weak local passwords do not reach the server. Customer PINs keep working. The "this ID is already registered" check will not recognise moved ID numbers unless the server uses the same `SESSION_SECRET` as your PC.
 
 On your PC, in the project folder:
 
 ```
-$u = (Get-Content .env | Where-Object { $_ -like 'DATABASE_URL=*' }) -replace '^DATABASE_URL=', ''
-& "C:\Program Files\PostgreSQL\19\bin\pg_dump.exe" --data-only --inserts --on-conflict-do-nothing --exclude-table-data=staff --exclude-table-data=sessions --exclude-table-data=otps --exclude-table-data=sms_verifs --exclude-table-data=email_links -f C:\aws\local-data.sql $u
-scp -i C:\aws\aurumdesk-key.pem C:\aws\local-data.sql ec2-user@13.236.128.30:~
+powershell -NoProfile -ExecutionPolicy Bypass -File aws\migrate-to-server.ps1
 ```
 
-On the server:
-
-```
-bash aws/backup.sh
-docker compose stop app
-docker compose exec -T db psql -U aurum aurumdesk < ~/local-data.sql
-docker compose exec -T db psql -U aurum aurumdesk -c "SELECT setval('docs_clock', (SELECT max(u) FROM docs) + 1)" -c "SELECT setval('audit_id_seq', (SELECT max(id) FROM audit) + 1)"
-docker compose start app
-rm ~/local-data.sql
-```
-
-Then delete `C:\aws\local-data.sql` on your PC. A newer `pg_dump` may print a warning about an unknown setting; check the row counts afterwards.
+It asks you to type COPY, dumps the local database, uploads the file, backs up the server, imports, prints the record counts and deletes the temporary files. Photos, bills (including PDF), signatures and ID images travel inside the application records, so nothing else needs copying. Use `-Ip` and `-Key` if the server or key file changes.

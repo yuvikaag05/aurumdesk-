@@ -293,7 +293,7 @@ function changeGold(old, b, ltv) {
 }
 
 /* one call to the configured vision model; returns the JSON text it replied with, throws on failure */
-async function vision(images, ask, models) {
+async function vision(images, ask, models, mime = 'image/jpeg') {
   let text = '';
   if (process.env.GEMINI_API_KEY) {
     let r, d;
@@ -302,7 +302,7 @@ async function vision(images, ask, models) {
       try {
         r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', { method: 'POST', signal: AbortSignal.timeout(last ? 30000 : 15000),
           headers: { 'content-type': 'application/json', 'x-goog-api-key': process.env.GEMINI_API_KEY },
-          body: JSON.stringify({ contents: [{ parts: [...images.map(data => ({ inline_data: { mime_type: 'image/jpeg', data } })), { text: ask }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }) });
+          body: JSON.stringify({ contents: [{ parts: [...images.map(data => ({ inline_data: { mime_type: mime, data } })), { text: ask }] }], generationConfig: { temperature: 0, responseMimeType: 'application/json' } }) });
         d = await r.json();
         if (r.ok) break;
       } catch (e) { if (last) throw e; console.error('gemini', model, 'failed, trying fallback:', e.message) }
@@ -312,19 +312,19 @@ async function vision(images, ask, models) {
   } else {
     const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: AbortSignal.timeout(30000),
       headers: { 'content-type': 'application/json', 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: process.env.OCR_MODEL || 'claude-haiku-5-5', max_tokens: 300, messages: [{ role: 'user', content: [...images.map(data => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })), { type: 'text', text: ask }] }] }) });
+      body: JSON.stringify({ model: process.env.OCR_MODEL || 'claude-haiku-5-5', max_tokens: 300, messages: [{ role: 'user', content: [...images.map(data => ({ type: mime === 'application/pdf' ? 'document' : 'image', source: { type: 'base64', media_type: mime, data } })), { type: 'text', text: ask }] }] }) });
     const d = await r.json();
     if (!r.ok) throw new Error('ocr api ' + r.status + ' ' + JSON.stringify(d).slice(0, 300));
     text = String((d.content && d.content[0] && d.content[0].text) || '');
   }
   const m = text.match(/\{[\s\S]*\}/); return m ? m[0] : '';
 }
-async function readDocument(kind, img) {
+async function readDocument(kind, img, mime) {
   if (!process.env.ANTHROPIC_API_KEY && !process.env.GEMINI_API_KEY) return { unavailable: true };
   const ask = OCR_P[kind] + ' Reply with ONLY compact JSON using exactly those keys. Use null for any field that is not clearly readable or if the image is not that document. Never guess digits.';
   const base = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   /* bills have small dense print, so they go to a stronger model first, with the default one as fallback */
-  try { return { result: cleanOcr(kind, J(await vision([img], ask, kind === 'bill' ? [process.env.GEMINI_BILL_MODEL || 'gemini-3.8-flash', base] : [base]))) } }
+  try { return { result: cleanOcr(kind, J(await vision([img], ask, kind === 'bill' ? [process.env.GEMINI_BILL_MODEL || 'gemini-3.8-flash', base] : [base], mime))) } }
   catch (e) { console.error('ocr failed', e.message); return { error: 'failed' } }
 }
 /* ---------- identity screening: documents must agree with the application (blocking); faces are compared (advisory only) ---------- */
@@ -441,7 +441,9 @@ async function handle(req, res) {
     if ((limited('ocr:' + ip, 40, 36e5) || limited('ocrs:' + ses.sub, 25, 36e5))) return send(res, 429, { ok: false, error: 'Too many photo reads. Please type the details.' });
     const kind = String(b.kind || ''), img = String(b.image || '');
     if (!OCR_P[kind] || !/^[A-Za-z0-9+/=]+$/.test(img) || img.length < 200 || img.length > 3.5e6) return send(res, 400, { ok: false, error: 'Bad image.' });
-    return send(res, 200, { ok: true, ...await readDocument(kind, img) });
+    const pdf = b.mime === 'application/pdf';   /* only bills may be PDF, and the content must really be one */
+    if (pdf && (kind !== 'bill' || !img.startsWith('JVBER'))) return send(res, 400, { ok: false, error: 'Bad file.' });
+    return send(res, 200, { ok: true, ...await readDocument(kind, img, pdf ? 'application/pdf' : 'image/jpeg') });
   }
   if (p === '/api/otp/send' && M === 'POST') { const [c, o] = await otpSend(b, ip); return send(res, c, o) }
   if (p === '/api/otp/verify' && M === 'POST') {

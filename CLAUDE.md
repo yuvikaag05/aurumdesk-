@@ -42,6 +42,8 @@ Three files do nearly everything: `server.js` (~465 lines, dense, no framework, 
 
 **Item photos.** Every gold item needs 1–4 photos, stored as `docs.ph[i]` aligned with `c.items` (older applications keep `docs.orn`). `photosOk` and `appPolicy` enforce this on submission and `changeGold` requires photos when gold changes. The page reads them through `ornAll`.
 
+**Bill files.** Only `docs.bill` may hold PDF data URLs (1 MB each); render it through `thumb`/`zoom`, and the sanction letter skips PDFs. `/api/ocr` takes a PDF only for `kind: bill`.
+
 **LTV.** The Branch Admin sets three lending percentages by loan size (staff tab "Loan settings (LTV)", `POST /api/staff/ltv`, stored as `docs` row `aurum_ltv`). They can only be lowered from the ceilings `LTV_MAX` (85/80/75). `/api/ping` and `/api/sync` deliver them to the page (`setLtv`).
 
 **Hold and counter approval.** `hold` on an application blocks sanction; only staff with `appr` (or admin) change it. A customer's amount-only change after appraisal is saved as already confirmed and held for the appraiser. The appraiser may instead approve at the counter (`vfy.mode='counter'` with the customer's signature); that is the only way the `appr` tab may change `c.amount`.
