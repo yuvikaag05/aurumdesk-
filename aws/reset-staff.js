@@ -3,13 +3,10 @@
 //   only the accounts that do not exist yet:  docker compose exec -T app node - new < aws/reset-staff.js
 //   all standard accounts (new passwords):    docker compose exec -T app node - team < aws/reset-staff.js
 //   one existing account:                     docker compose exec -T app node - ADM-0001 < aws/reset-staff.js
-// An account without a branch sees every branch (ADM-0001 is head office).
+// An account without a branch sees every branch. Other accounts are added in the portal.
 const crypto = require('crypto'), { Pool } = require(process.env.PG_DRIVER || 'pg');
 const db = new Pool({ connectionString: process.env.DATABASE_URL });
-const TEAM = { // id: name, role, branch
-  'ADM-0001': ['Head Office Admin', 'admin'], 'KYC-0142': ['KYC Officer', 'kyc'], 'APR-0217': ['Appraiser', 'lm'],
-  'BRA-0001': ['Gopalpura Admin', 'admin', 'b1'], 'BRA-0002': ['Malviya Nagar Admin', 'admin', 'b2'], 'BRA-0003': ['Vaishali Nagar Admin', 'admin', 'b3'],
-};
+const TEAM = { 'ADM-0001': ['Admin', 'admin'], 'KYC-0142': ['KYC Officer', 'kyc'], 'APR-0217': ['Appraiser', 'lm'] };
 const newPassword = () => crypto.randomBytes(18).toString('base64').replace(/[^A-Za-z0-9]/g, '').slice(0, 12).padEnd(12, '7');
 
 async function setPassword(id) {
@@ -27,8 +24,8 @@ async function setPassword(id) {
   const arg = String(process.argv[2] || 'ADM-0001'), done = [];
   const mode = arg.toLowerCase();
   await db.query('ALTER TABLE staff ADD COLUMN IF NOT EXISTS branch text');
-  // the first admin account has no branch, so it is the head office account
-  await db.query("UPDATE staff SET name='Head Office Admin' WHERE id='ADM-0001' AND name='Branch Admin' AND branch IS NULL");
+  // older names for the first admin account
+  await db.query("UPDATE staff SET name='Admin' WHERE id='ADM-0001' AND name IN ('Branch Admin','Head Office Admin')");
   const have = new Set((await db.query('SELECT id FROM staff')).rows.map(r => r.id));
   const ids = mode === 'team' ? Object.keys(TEAM) : mode === 'new' ? Object.keys(TEAM).filter(i => !have.has(i)) : [arg.toUpperCase()];
   for (const id of ids) { const pw = await setPassword(id); if (pw) done.push([id, pw]) }

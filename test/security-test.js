@@ -31,9 +31,8 @@ const PIC='data:image/jpeg;base64,/9j/4AAQSkZJRg==';
  const K=jar(),P=jar(),D=jar();
  ok('KYC login',(await K('POST','/api/staff/login',{id:'KYC-0142',password:'1111'})).s===200);ok('bad staff password 401',(await jar()('POST','/api/staff/login',{id:'KYC-0142',password:'nope'})).s===401);
  await P('POST','/api/staff/login',{id:'APR-0217',password:'2222'});await D('POST','/api/staff/login',{id:'ADM-0001',password:'9999'});
- ok('a KYC officer sees nothing until assigned',!(await K('GET','/api/sync?since=0')).rows.some(r=>r.id==='AG11111111'||r.id==='AG22222222'));
- for(const id of ['AG11111111','AG22222222'])await D('POST','/api/staff/assign',{id,officer:'KYC-0142'});
- const sk=await K('GET','/api/sync?since=0');ok('KYC sees assigned apps and staff list but no secrets',sk.rows.some(r=>r.id==='AG22222222')&&!JSON.stringify(sk.rows).includes('pw_hash')&&!JSON.stringify(sk.rows).includes('"pin"'));
+ {const r=(await K('GET','/api/sync?since=0')).rows;ok('a KYC officer sees new applications without any assigning',['AG11111111','AG22222222'].every(id=>r.some(x=>x.id===id)))}
+ const sk=await K('GET','/api/sync?since=0');ok('KYC sees apps and staff list but no secrets',sk.rows.some(r=>r.id==='AG22222222')&&!JSON.stringify(sk.rows).includes('pw_hash')&&!JSON.stringify(sk.rows).includes('"pin"'));
  const cur=JSON.parse(sk.rows.find(r=>r.id==='AG11111111').j);
  let t=JSON.parse(JSON.stringify(cur));t.status='kyc_verified';t.kyc={by:'KYC-0142'};ok('KYC can verify KYC',(await K('POST','/api/kv/aurum_apps',{set:{AG11111111:t}})).s===200);
  {const b=JSON.parse(JSON.stringify(t));b.c.bank={name:'HDFC Bank',acct:'XXXX1234'};ok('customer can link a bank after KYC',(await A.j('POST','/api/kv/aurum_apps',{set:{AG11111111:b}})).s===200);
@@ -115,22 +114,23 @@ const PIC='data:image/jpeg;base64,/9j/4AAQSkZJRg==';
  const assign=(w,id,officer)=>w('POST','/api/staff/assign',{id,officer}).then(r=>r.s);
  ok('only central staff can assign',(await assign(b1.j,'AG77777771',o1.id))===403&&(await assign(o1.j,'AG77777771',o1.id))===403&&(await assign(A.j,'AG77777771',o1.id))===401);
  ok('an officer of another branch cannot be assigned',(await assign(D,'AG77777771',o2.id))===400);
- ok('unassigned officer sees no application',ids(await rows(o1.j))==='');
+ {const a=ids(await rows(o1.j)),b=ids(await rows(o2.j));ok('a branch officer sees only that branch without any assigning',a.includes('AG77777771')&&!a.includes('AG77777772')&&b==='AG77777772')}
+ const since=(await K('GET','/api/sync?since=0')).t;
  ok('head office assigns an officer',(await assign(D,'AG77777771',o1.id))===200);
- const s1=await rows(o1.j);ok('the officer sees only the assigned application',ids(s1)==='AG77777771'&&!s1.some(x=>x.id==='9000000002'));
+ ok('an assigned application is hidden from other officers',ids(await rows(o1.j)).includes('AG77777771')&&!ids(await rows(K)).includes('AG77777771')&&(await K('GET','/api/sync?since='+since)).rows.some(x=>x.id==='AG77777771'&&x.j===null));
  const get=async(w,id)=>JSON.parse((await rows(w)).find(x=>x.id===id).j),put=(w,a)=>w('POST','/api/kv/aurum_apps',{set:{[a.id]:a}}).then(r=>r.s);
  const other=await get(D,'AG77777772'),v=JSON.parse(JSON.stringify(other));v.status='kyc_verified';v.kyc={by:o1.id};
- ok('an officer cannot change an application that is not assigned',(await put(o1.j,v))===403);
+ ok('an officer cannot change another branch application',(await put(o1.j,v))===403);
  ok('a Branch Admin cannot change another branch',(await put(b1.j,v))===403);
  ok('a Branch Admin cannot delete another branch application',(await b1.j('POST','/api/kv/aurum_apps',{del:['AG77777772']})).s===403);
  ok('another branch customer cannot be reset',(await b2.j('POST','/api/staff/customer',{mobile:'9000000001',pin:'5827'})).s===403);
  ok('ID checks and letters are limited to the branch',(await b1.j('POST','/api/appcheck',{id:'AG77777772'})).s===403&&(await o1.j('POST','/api/appcheck',{id:'AG77777772'})).s===403);
- const since=(await o1.j('GET','/api/sync?since=0')).t;await assign(D,'AG77777771','');
- ok('removing the assignment withdraws the application from the officer',(await o1.j('GET','/api/sync?since='+since)).rows.some(x=>x.id==='AG77777771'&&x.j===null));
- await assign(D,'AG77777771',o1.id);
+ {const a=await get(o1.j,'AG77777771');a.status='kyc_verified';a.kyc={by:'KYC-0142'};ok('another officer cannot verify an assigned application',(await put(K,a))===403)}
  const mine=await get(o1.j,'AG77777771');mine.assignedTo=o2.id;mine.status='kyc_verified';mine.kyc={by:o1.id};
  ok('the assigned officer verifies KYC',(await put(o1.j,mine))===200);
  ok('assignment cannot be changed by saving the application',(await get(D,'AG77777771')).assignedTo===o1.id);
+ ok('only head office creates admins',(await b1.j('POST','/api/staff',{name:'Second Admin',role:'admin',password:'longpassword1'})).s===403);
+ {const x=await make(D,{name:'Stand In',role:'admin',branch:'b1'});ok('a Branch Admin cannot reset another admin',(await b1.j('PATCH','/api/staff/'+x.id,{password:'longpassword2'})).s===403)}
  const nb=await b1.j('POST','/api/staff',{name:'Local Person',role:'lm',branch:'b2',password:'longpassword1'});
  const list=JSON.parse((await rows(D)).find(x=>x.k==='aurum_staff').j);
  ok('a Branch Admin adds staff only to their branch',nb.s===200&&list.find(u=>u.id===nb.id).branch==='b1');

@@ -32,12 +32,11 @@ Creates a standard account if it is missing, sets a new random password (shown o
 
 | ID | Role | Sees |
 |---|---|---|
-| ADM-0001 | Head Office Admin | every branch; assigns KYC officers |
-| KYC-0142 | KYC Officer | only applications assigned to them |
-| APR-0217 | Appraiser & Loan Manager | every branch |
-| BRA-0001, BRA-0002, BRA-0003 | Branch Admin | Gopalpura (b1), Malviya Nagar (b2), Vaishali Nagar (b3) |
+| ADM-0001 | Admin | every branch |
+| KYC-0142 | KYC Officer | every branch, with a branch filter |
+| APR-0217 | Appraiser | every branch, with a branch filter |
 
-Add people for other branches from **Staff & access** while signed in as ADM-0001.
+Add more people under **Staff & access**. Give an account a branch to limit it to that branch.
 
 ## Dummy records
 
